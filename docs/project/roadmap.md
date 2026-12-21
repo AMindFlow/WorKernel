@@ -22,17 +22,17 @@ read_when:
 | `M0` | **平台探针实证与契约冻结**：完成 macOS `sandbox-exec` 嵌套可行性、Secure Enclave / `LocalAuthentication` 非导出签名、云盘挂载目录 `renameatx_np(RENAME_EXCL)` 语义及宿主 Hook 边界 4 项 PoC 实测；冻结准入矩阵与 `M1` 规格。 | 4 项 PoC 脚本全部输出真实实测报告；不支持 `RENAME_EXCL` 或嵌套沙箱的降级策略在 `docs/specs/` 明确冻结，零假设残留。 | [platform-admission-matrix.md](../specs/official/platform-admission-matrix.md) | 已完成 |
 | `M1` | **最小物理闭环（Kernel + 1c Fence + Runner）**：落地 `~/.agents/.coco/workernel/`（`0700`）、私有裸库与三轨 `git worktree`、`LOCAL_PEERPID` Socket 鉴权、`SEALING` 双读快照收获、SQLite 状态机、`CLOCK_CONTINUOUS_TIME` 租约与零残留 Runner。 | 恶意测试进程尝试跨工位读写、Symlink 逃逸、伪造 Socket 身份、直写 `.git`、`SEALING` 期间并发改文件均 100% 被拦截；`kill -9` 后孤儿进程残留为 `0` 且活跃 Worker 平滑续租。 | [fence-and-leases.md](../specs/official/fence-and-leases.md)、[subagent-modes.md](../specs/official/subagent-modes.md)、[kernel-and-runner.md](../specs/official/kernel-and-runner.md) | 已完成 |
 | `M2` | **三箱洁净室裁判 + 硬件签名审批 + 双云 Vault 账本**：落地 `Box-1/2A/2B` 三箱验证流水线、四元组有界脱敏反馈、Secure Enclave 硬件签名审批单、`_workernel/` JCS 账本写入器、`CURRENT.md` 派生器与 `LOCAL_ONLY` 隐私分流。 | 故意针对公开测试硬编码作弊的候选在 `Box-2A` 私有 Oracle 下 100% 败露且不泄露私有断言；篡改 `AP-*.json` 验签失败；双端并发写触发冲突零静默覆盖；`UNKNOWN` 未对账前重试 100% 拒止。 | [cleanroom-referee.md](../specs/official/cleanroom-referee.md)、[vault-ledger-and-approvals.md](../specs/official/vault-ledger-and-approvals.md) | 已完成 |
-| `M3` | **双宿主联调（Codex + AGY）与端到端实战验收**：联调 `ManaKit` 宿主适配包，打通 `native_tamed` / `workernel_managed` / `native_trusted` 三模式切换、Track-A 回执净化自动升档、`workernel doctor` 自检与完整并行交付实战。 | 在真实样例项目上分别用 `Codex` 与 `AGY` 跑通三轨并行开发 -> 三箱裁判返工 -> 硬件签名审批 -> 模拟断电跨会话凭 Vault `CURRENT.md` 零隐式上下文接续结单。 | [cli-mcp-and-doctor.md](../specs/spike/cli-mcp-and-doctor.md) | 进行中（当前聚焦） |
+| `M3` | **双宿主联调（Codex + AGY）与端到端实战验收**：联调 `ManaKit` 宿主适配包，打通 `native_tamed` / `workernel_managed` / `native_trusted` 三模式切换、Track-A 回执净化自动升档、`workernel doctor` 自检与完整并行交付实战。 | 在真实样例项目上分别用 `Codex` 与 `AGY` 跑通三轨并行开发 -> 三箱裁判返工 -> 硬件签名审批 -> 模拟断电跨会话凭 Vault `CURRENT.md` 零隐式上下文接续结单。 | [cli-mcp-and-doctor.md](../specs/official/cli-mcp-and-doctor.md) | 已完成 |
 
 ## 当前聚焦阶段
 
-- **当前状态**：`M3`（双宿主 `Codex` + `AGY` 联调与端到端实战验收；`M0`、`M1`、`M2` 均已完成）。
-- **本阶段首要工作包**：
-  1. 依据 [cli-mcp-and-doctor.md](../specs/spike/cli-mcp-and-doctor.md) 先行编写 `CLI/MCP` 对等测试与双宿主崩溃接续端到端测试。
-  2. 落地 `workernel` CLI、`workernel-mcp` stdio JSON-RPC 服务与隔离样例项目全链路实战验收。
-- **阶段同步**：完成 `M3` 退出门禁后同步更新 [当前状态](current-state.md)、[需求总览](../requirements/overview.md) 与 [交接文档](../.agent/handoff.md)。
+- **当前状态**：`M0`–`M3` 路线图全部里程碑已完成（平台探针、最小物理闭环、三箱洁净室裁判 + 审批与双模 Vault 账本、`workernel` CLI / `workernel-mcp` 1:1 对等及隔离样例项目双宿主崩溃接续实战全部闭环）。
+- **已闭环交付**：
+  1. 共享确定性服务层 `WorKernelService` 驱动 `workernel` CLI 与 `workernel-mcp` stdio JSON-RPC（支持 NDJSON 与 `Content-Length` 帧）9 个核心操作 1:1 对等。
+  2. 联调 `ManaKit` 完成 `Codex` + `AGY` 双宿主钩子红测、三轨并行 -> `Box-2A` 作弊识破与四元组脱敏返工 -> P-256 双仓交叉验签 -> `SIGKILL` 崩溃零残留凭远端 Git 租约与 Vault `CP-*.json` 零隐式上下文接续。
+- **阶段同步**：[当前状态](current-state.md)、[需求总览](../requirements/overview.md) 与 [交接文档](../.agent/handoff.md) 已同步至 `M3` 结项基线。
 
 ## 未决规划决策
 
-- `M0` 已实测锁定：APFS 挂载（含 Google Drive Mirror）支持 `renameatx_np(RENAME_EXCL)` 返回 `EEXIST (17)`；非 APFS（实测 `msdos` 返回 `ENOTSUP=45` 且 `link()` 亦 `ENOTSUP=45`）严格按 `v2.2.1` §3.5 拒绝作为 `VaultFS` 机器账本存储（`F_SETLK + O_CREAT|O_EXCL` 仅作观察性数据不予放行）。
-- 阶段演进门禁衔接：M0 已完成四大底层原语实证与 GitHub Ruleset `#30132099` 核验；XNU Coalition `SPAWNING` 崩溃 / 遥测故障 `QUARANTINED_DIRTY` / 休眠时钟回拨红测归入 `M1`，`refs/coco/*` 原子租约推送红测归入 `M2`，双宿主运行期动态 Hook 实测归入 `M3`（解锁前保守保持 `native_tamed_admitted = false`）。
+- `M0` 已实测锁定：APFS 挂载（含 Google Drive Mirror）支持 `renameatx_np(RENAME_EXCL)` 返回 `EEXIST (17)`；非 APFS（实测 `msdos` 返回 `ENOTSUP=45` 且 `link()` 亦 `ENOTSUP=45`）严格按 `v2.2.1` §3.5 拒绝作为 `VaultFS` 机器账本存储。
+- 保守准入原则持续生效：在未获得外部真实宿主工作区钩子 Fail-Closed 正面运行期证明前，`workernel doctor` 与 `manakit adapter doctor` 持续如实报告 `native_tamed_admitted = false` 并强制 `Track-A` 运行于 `workernel_managed`。
