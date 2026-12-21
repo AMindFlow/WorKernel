@@ -20,17 +20,17 @@ read_when:
 | 阶段 | 阶段目标与关键交付物 | 验收退出条件（红测门禁） | 关联需求 / 规格 | 状态 |
 | --- | --- | --- | --- | --- |
 | `M0` | **平台探针实证与契约冻结**：完成 macOS `sandbox-exec` 嵌套可行性、Secure Enclave / `LocalAuthentication` 非导出签名、云盘挂载目录 `renameatx_np(RENAME_EXCL)` 语义及宿主 Hook 边界 4 项 PoC 实测；冻结准入矩阵与 `M1` 规格。 | 4 项 PoC 脚本全部输出真实实测报告；不支持 `RENAME_EXCL` 或嵌套沙箱的降级策略在 `docs/specs/` 明确冻结，零假设残留。 | [platform-admission-matrix.md](../specs/official/platform-admission-matrix.md) | 已完成 |
-| `M1` | **最小物理闭环（Kernel + 1c Fence + Runner）**：落地 `~/.agents/.coco/workernel/`（`0700`）、私有裸库与三轨 `git worktree`、`LOCAL_PEERPID` Socket 鉴权、`SEALING` 双读快照收获、SQLite 状态机、`CLOCK_CONTINUOUS_TIME` 租约与零残留 Runner。 | 恶意测试进程尝试跨工位读写、Symlink 逃逸、伪造 Socket 身份、直写 `.git`、`SEALING` 期间并发改文件均 100% 被拦截；`kill -9` 后孤儿进程残留为 `0` 且活跃 Worker 平滑续租。 | `WK-REQ-001`、`WK-REQ-002`、`WK-REQ-004`（`spike/` 已冻结） | 进行中（当前聚焦） |
-| `M2` | **三箱洁净室裁判 + 硬件签名审批 + 双云 Vault 账本**：落地 `Box-1/2A/2B` 三箱验证流水线、四元组有界脱敏反馈、Secure Enclave 硬件签名审批单、`_workernel/` JCS 账本写入器、`CURRENT.md` 派生器与 `LOCAL_ONLY` 隐私分流。 | 故意针对公开测试硬编码作弊的候选在 `Box-2A` 私有 Oracle 下 100% 败露且不泄露私有断言；篡改 `AP-*.json` 验签失败；双端并发写触发冲突零静默覆盖；`UNKNOWN` 未对账前重试 100% 拒止。 | `WK-REQ-003`、`WK-REQ-005` | 待开始 |
+| `M1` | **最小物理闭环（Kernel + 1c Fence + Runner）**：落地 `~/.agents/.coco/workernel/`（`0700`）、私有裸库与三轨 `git worktree`、`LOCAL_PEERPID` Socket 鉴权、`SEALING` 双读快照收获、SQLite 状态机、`CLOCK_CONTINUOUS_TIME` 租约与零残留 Runner。 | 恶意测试进程尝试跨工位读写、Symlink 逃逸、伪造 Socket 身份、直写 `.git`、`SEALING` 期间并发改文件均 100% 被拦截；`kill -9` 后孤儿进程残留为 `0` 且活跃 Worker 平滑续租。 | [fence-and-leases.md](../specs/official/fence-and-leases.md)、[subagent-modes.md](../specs/official/subagent-modes.md)、[kernel-and-runner.md](../specs/official/kernel-and-runner.md) | 已完成 |
+| `M2` | **三箱洁净室裁判 + 硬件签名审批 + 双云 Vault 账本**：落地 `Box-1/2A/2B` 三箱验证流水线、四元组有界脱敏反馈、Secure Enclave 硬件签名审批单、`_workernel/` JCS 账本写入器、`CURRENT.md` 派生器与 `LOCAL_ONLY` 隐私分流。 | 故意针对公开测试硬编码作弊的候选在 `Box-2A` 私有 Oracle 下 100% 败露且不泄露私有断言；篡改 `AP-*.json` 验签失败；双端并发写触发冲突零静默覆盖；`UNKNOWN` 未对账前重试 100% 拒止。 | [cleanroom-referee.md](../specs/spike/cleanroom-referee.md)、[vault-ledger-and-approvals.md](../specs/spike/vault-ledger-and-approvals.md) | 进行中（当前聚焦） |
 | `M3` | **双宿主联调（Codex + AGY）与端到端实战验收**：联调 `ManaKit` 宿主适配包，打通 `native_tamed` / `workernel_managed` / `native_trusted` 三模式切换、Track-A 回执净化自动升档、`workernel doctor` 自检与完整并行交付实战。 | 在真实样例项目上分别用 `Codex` 与 `AGY` 跑通三轨并行开发 -> 三箱裁判返工 -> 硬件签名审批 -> 模拟断电跨会话凭 Vault `CURRENT.md` 零隐式上下文接续结单。 | `WK-REQ-002`、`WK-REQ-006` | 待开始 |
 
 ## 当前聚焦阶段
 
-- **当前状态**：`M1`（最小物理闭环，`M0` 平台探针实证与契约冻结已完成）。
+- **当前状态**：`M2`（三箱洁净室裁判 + 硬件签名审批 + 双云 Vault 账本；`M0` 与 `M1` 最小物理闭环已完成）。
 - **本阶段首要工作包**：
-  1. 依据 `docs/specs/spike/{fence-and-leases,subagent-modes,kernel-and-runner}.md` 先行编写独立红队测试与属性测试。
-  2. 落地 `~/.agents/.coco/` `0700` 防软链围栏、私有裸仓洁净 Git、`1c` 投影箱、`LOCAL_PEERPID` 鉴权、`SEALING` 双遍收获与零残留 XNU Coalition Runner。
-- **阶段同步**：完成 `M1` 退出门禁后同步更新 [当前状态](current-state.md)、[需求总览](../requirements/overview.md) 与 [交接文档](../.agent/handoff.md)。
+  1. 依据 `docs/specs/spike/{cleanroom-referee,vault-ledger-and-approvals}.md` 先行编写独立红队与属性测试。
+  2. 落地 `workernel/cleanroom/`、`workernel/fence/enclave.py` 与 `workernel/vault/` 并全量通过作弊识破、篡改拒止、并发零覆盖与 `UNKNOWN` 阻断红测。
+- **阶段同步**：完成 `M2` 退出门禁后同步更新 [当前状态](current-state.md)、[需求总览](../requirements/overview.md) 与 [交接文档](../.agent/handoff.md)。
 
 ## 未决规划决策
 
