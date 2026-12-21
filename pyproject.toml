@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "workernel"
+version = "0.1.0"
+description = "Deterministic macOS multi-agent work runtime kernel for CoCo"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8.0",
+    "hypothesis>=6.100",
+]
+
+[project.scripts]
+workernel = "workernel.interfaces.cli:main"
+workerneld = "workernel.kernel.daemon:main"
+workernel-mcp = "workernel.interfaces.mcp_server:main"
+workernel-box-run = "workernel.fence.box_run:main"
+workernel-host-fence = "workernel.fence.host_fence:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["workernel*"]
+
+[tool.setuptools.package-data]
+"workernel" = ["**/*.swift"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["os_unboxed: integration probes requiring an unrestricted macOS session"]

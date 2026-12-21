@@ -8,7 +8,7 @@ read_when:
 
 # 项目概述
 
-> 本文件仅记录长期稳定的项目事实，保持精简，不记录短期进展或临时任务状态。完整立项设计快照见 [coco_workernel_design_v2.2.md](../requirements/sources/coco_workernel_design_v2.2.md)。
+> 本文件仅记录长期稳定的项目事实，保持精简，不记录短期进展或临时任务状态。完整立项设计快照见 [coco_workernel_design_v2.2.1.md](../requirements/sources/coco_workernel_design_v2.2.1.md)。
 
 ## 项目名片
 

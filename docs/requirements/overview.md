@@ -14,12 +14,12 @@ read_when:
 
 | 需求 / 规格编号 | 概要 | 所属阶段 | 状态 | GitHub Issue | 关联规格 | 原始快照 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `WK-REQ-001` | 五主体模式感知 TCB、常驻控制面围栏、`1c` 物理工位隔离（私有裸库 + 三轨 `git worktree` + `LOCAL_PEERPID` 租约令牌 + `SEALING` 收获校验） | `M0`–`M1` | 待拆解 `spike/` | 待建 Issue | 待建 `docs/specs/spike/fence-and-leases.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
-| `WK-REQ-002` | 三模式原生 Subagent 治理（`native_tamed` / `workernel_managed` / `native_trusted`）、TOCTOU 防护与 Track-A 回执防泄密自动升档 | `M0`、`M1`、`M3` | 待拆解 `spike/` | 待建 Issue | 待建 `docs/specs/spike/subagent-modes.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
-| `WK-REQ-003` | 三箱洁净室验证裁判（`Box-1` 离线构建、`Box-2A` 受信私有 Oracle 控制器、`Box-2B` Worker 测试箱）与闭合四元组有界失败反馈 | `M2` | 待设计 | 待建 Issue | 待建 `docs/specs/spike/cleanroom-referee.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
-| `WK-REQ-004` | 纯确定性 SQLite `WAL` 状态机、`CLOCK_CONTINUOUS_TIME` 单调时钟租约恢复、macOS `setsid/kqueue/SIGKILL` 零残留 Runner 与代办网关 | `M1` | 待拆解 `spike/` | 待建 Issue | 待建 `docs/specs/spike/kernel-and-runner.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
-| `WK-REQ-005` | Secure Enclave / `LocalAuthentication` 硬件签名审批票据、双模 `00~99` Obsidian Vault `_workernel/` `RENAME_EXCL` 账本写入、`lease_epoch` 自锁、`UNKNOWN` 只读对账与 `LOCAL_ONLY` 隐私分流 | `M0`、`M2` | 待设计 | 待建 Issue | 待建 `docs/specs/spike/vault-ledger-and-approvals.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
-| `WK-REQ-006` | `workernel` CLI / `workernel-mcp` 双接口对等契约、`workernel doctor` 平台能力探针及双宿主（`Codex` + `AGY`）端到端联调验收 | `M0`、`M3` | 待设计 | 待建 Issue | 待建 `docs/specs/spike/cli-mcp-and-doctor.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
+| `WK-REQ-001` | 五主体模式感知 TCB、常驻控制面围栏、`1c` 物理工位隔离（私有裸库 + 三轨 `git worktree` + `LOCAL_PEERPID` 租约令牌 + `SEALING` 收获校验） | `M0`–`M1` | `M1` 规格冻结中 | [#1](https://github.com/AMindFlow/WorKernel/issues/1) | [fence-and-leases.md](../specs/spike/fence-and-leases.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
+| `WK-REQ-002` | 三模式原生 Subagent 治理（`native_tamed` / `workernel_managed` / `native_trusted`）、TOCTOU 防护与 Track-A 回执防泄密自动升档 | `M0`、`M1`、`M3` | `M1` 规格冻结中 | [#2](https://github.com/AMindFlow/WorKernel/issues/2) | [subagent-modes.md](../specs/spike/subagent-modes.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
+| `WK-REQ-003` | 三箱洁净室验证裁判（`Box-1` 离线构建、`Box-2A` 受信私有 Oracle 控制器、`Box-2B` Worker 测试箱）与闭合四元组有界失败反馈 | `M2` | 待设计 | [#3](https://github.com/AMindFlow/WorKernel/issues/3) | 待建 `docs/specs/spike/cleanroom-referee.md` | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
+| `WK-REQ-004` | 纯确定性 SQLite `WAL` 状态机、`CLOCK_CONTINUOUS_TIME` 单调时钟租约恢复、macOS `setsid/kqueue/SIGKILL` 零残留 Runner 与代办网关 | `M1` | `M1` 规格冻结中 | [#4](https://github.com/AMindFlow/WorKernel/issues/4) | [kernel-and-runner.md](../specs/spike/kernel-and-runner.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
+| `WK-REQ-005` | Secure Enclave / `LocalAuthentication` 硬件签名审批票据、双模 `00~99` Obsidian Vault `_workernel/` `RENAME_EXCL` 账本写入、`lease_epoch` 自锁、`UNKNOWN` 只读对账与按需惰性 `LOCAL_ONLY` 隐私分流 | `M0`、`M2` | `M0` 探针已实证 | [#5](https://github.com/AMindFlow/WorKernel/issues/5) | [platform-admission-matrix.md](../specs/official/platform-admission-matrix.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
+| `WK-REQ-006` | `workernel` CLI / `workernel-mcp` 双接口对等契约、`workernel doctor` 平台能力探针及双宿主（`Codex` + `AGY`）端到端联调验收 | `M0`、`M3` | `M0` 雏形已实证 | [#6](https://github.com/AMindFlow/WorKernel/issues/6) | [platform-admission-matrix.md](../specs/official/platform-admission-matrix.md) | [v2.2.1 立项规格](sources/coco_workernel_design_v2.2.1.md) |
 
 ## 原始需求快照索引（`sources/`）
 
@@ -27,4 +27,5 @@ read_when:
 
 | 文件 | 来源与日期 | 适用范围 | 备注 |
 | --- | --- | --- | --- |
-| [coco_workernel_design_v2.2.md](sources/coco_workernel_design_v2.2.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2`（2026-12-21，通过 `GPT-6 Astra` 冷启动终审） | 原始需求提炼、双仓架构、五主体安全边界、双模 `00~99` Vault、五大核心机制、旧仓提取清单与 `M0 -> M3` 路线图 | 保持原字节只读，不直接修改 |
+| [coco_workernel_design_v2.2.1.md](sources/coco_workernel_design_v2.2.1.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2.1`（2026-12-21，当前权威快照） | 修订 `local_private_vault_path` 为用户可配置、默认 `~/Documents/CoCo/Vault` 且按需惰性创建（严禁预建或使用 `~/Vault-Local-Private`） | 权威不可变快照，替代 `v2.2` |
+| [coco_workernel_design_v2.2.md](sources/coco_workernel_design_v2.2.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2`（2026-12-21，历史快照） | 原始冷启动基线 | 已被 `v2.2.1` 替代，保留历史只读 |
