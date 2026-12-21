@@ -43,7 +43,7 @@ read_when:
 
 ## 合入策略配置与降级阶梯（Merge Policy）
 
-- **当前项目合入策略**：`auto (Merge Queue if enabled, fallback: update-branch + verified PR merge)`（用户可按托管平台与并发度在此处及根 `AGENTS.md` 中调整）。
+- **当前项目合入策略**：`merge-queue`（用户可按托管平台与并发度在此处及根 `AGENTS.md` 中调整）。
 - **三层能力阶梯（`auto` 模式下按环境自动探测降级，并在交付报告中如实记录实际路径）**：
   1. **L1 `merge-queue`（原生合并队列）**：远端仓库已启用 GitHub Merge Queue / GitLab Merge Trains 且 CI 已配置 `merge_group`（或等效队列触发器）时，满足合入前门禁后通过 `gh pr merge --auto` / `gh mq` 或平台等效命令入队。
   2. **L2 `pr-update-and-merge`（对齐主线后 PR 合入，通用默认降级）**：未启用 Merge Queue（例如 GitHub Free 私有库、Gitea、Bitbucket）时，合入前检查 `origin/main` 是否前进；若分叉先更新 PR 分支（`gh pr update-branch` 或本地合入 `origin/main` 后推送），待最新 SHA 必需检查全绿后按双轨策略执行 `gh pr merge --merge`（或 `--squash`）或网页合入。

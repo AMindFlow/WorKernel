@@ -9,7 +9,7 @@ Autonomously decide how to fulfill authorized requirements; never redefine requi
 - **User Identity**: `Project Owner (Human Acceptor; GitHub: secretpot)`
 - **Documentation Language**: Root `AGENTS.md` stays in English. All other project-owned documentation follows `中文` (matched to the user's language unless explicitly overridden; preserve code, identifiers, commands, quoted text, and externally required formats in their original language).
 - **PR Review Method**: `Local Codex GPT-6 Astra medium read-only review (codex MCP: model=gpt-6-astra, reasoningEffort=medium, sandbox=read-only) + cross-family AGY gemini-4-neon-high read-only review for Codex-authored diffs` (full fallback ladder in [git.md](docs/workflow/git.md)).
-- **Merge Policy**: `auto (Merge Queue if enabled, fallback: update-branch + verified PR merge)` (two-stage Pre-push / Pre-merge gates and capability fallback ladder in [git.md](docs/workflow/git.md)).
+- **Merge Policy**: `merge-queue` (two-stage Pre-push / Pre-merge gates and capability fallback ladder in [git.md](docs/workflow/git.md)).
 - **Interaction Habits**: Treat questions, discussion, analysis, and planning as read-only until execution is authorized. Never guess human-owned project identity, tech stack, or unconfirmed requirements. Keep [roadmap.md](docs/project/roadmap.md) aligned with confirmed user milestones (`M0 -> M3`) — never auto-invent speculative phases; decompose feature specs in `docs/specs/spike/` for active authorized milestones.
 
 ## Multi-Agent Orchestration & MITNC-1.0 Compliance
