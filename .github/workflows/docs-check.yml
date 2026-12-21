@@ -13,3 +13,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: AMindFlow/managit@v0
+
+  python-ci:
+    name: Python Unit & Property Tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install WorKernel and test dependencies
+        run: python -m pip install -e ".[test]"
+      - name: Run pytest suite
+        run: pytest
