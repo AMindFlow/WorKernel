@@ -1,25 +1,30 @@
 ---
-summary: 汇总项目完整需求登记入口、规格关联映射及不可变原始需求快照索引。
+summary: 汇总 WorKernel 完整需求登记表、里程碑归属、规格关联映射及不可变原始立项设计快照索引。
 read_when:
-  - 新增、梳理、拆分或追溯项目需求与 GitHub Issue
-  - 查找需求与规格编号、生命周期或原始输入材料的对应关系
-  - 检索 docs/requirements/sources/ 下的不可变原始需求快照
+  - 新增、梳理、拆分或追溯 WorKernel 需求与 GitHub Issue
+  - 查找 WK-REQ 需求编号与里程碑阶段、维度规格或原始立项材料的对应关系
+  - 检索 docs/requirements/sources/ 下的不可变立项规格快照
 ---
 
 # 需求总览
 
-> 占位文档：本文件合并承载完整需求入口与 `docs/requirements/sources/` 的维护索引。具体规格要求与验收条件以 `docs/specs/` 下对应维度文档为准，阶段规划见 [项目路线图](../project/roadmap.md)，流程见 [SDD 流程](../workflow/sdd.md)。
+> 本文件承载 `WorKernel` 完整需求登记入口与 `docs/requirements/sources/` 索引。具体实现契约与验收条件在各阶段 `docs/specs/` 维度规格中细化；阶段顺序见 [项目路线图](../project/roadmap.md)，流程见 [SDD 流程](../workflow/sdd.md)。
 
 ## 需求登记表
 
 | 需求 / 规格编号 | 概要 | 所属阶段 | 状态 | GitHub Issue | 关联规格 | 原始快照 |
 | --- | --- | --- | --- | --- | --- | --- |
-| <待补充> | <待补充> | <Phase N> | 待设计 / 进行中 / 已生效 / 已废弃 | <Issue 链接> | <`docs/specs/...`> | <如适用，链接 `sources/`> |
+| `WK-REQ-001` | 五主体模式感知 TCB、常驻控制面围栏、`1c` 物理工位隔离（私有裸库 + 三轨 `git worktree` + `LOCAL_PEERPID` 租约令牌 + `SEALING` 收获校验） | `M0`–`M1` | 待拆解 `spike/` | 待建 Issue | 待建 `docs/specs/spike/fence-and-leases.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
+| `WK-REQ-002` | 三模式原生 Subagent 治理（`native_tamed` / `workernel_managed` / `native_trusted`）、TOCTOU 防护与 Track-A 回执防泄密自动升档 | `M0`、`M1`、`M3` | 待拆解 `spike/` | 待建 Issue | 待建 `docs/specs/spike/subagent-modes.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
+| `WK-REQ-003` | 三箱洁净室验证裁判（`Box-1` 离线构建、`Box-2A` 受信私有 Oracle 控制器、`Box-2B` Worker 测试箱）与闭合四元组有界失败反馈 | `M2` | 待设计 | 待建 Issue | 待建 `docs/specs/spike/cleanroom-referee.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
+| `WK-REQ-004` | 纯确定性 SQLite `WAL` 状态机、`CLOCK_CONTINUOUS_TIME` 单调时钟租约恢复、macOS `setsid/kqueue/SIGKILL` 零残留 Runner 与代办网关 | `M1` | 待拆解 `spike/` | 待建 Issue | 待建 `docs/specs/spike/kernel-and-runner.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
+| `WK-REQ-005` | Secure Enclave / `LocalAuthentication` 硬件签名审批票据、双模 `00~99` Obsidian Vault `_workernel/` `RENAME_EXCL` 账本写入、`lease_epoch` 自锁、`UNKNOWN` 只读对账与 `LOCAL_ONLY` 隐私分流 | `M0`、`M2` | 待设计 | 待建 Issue | 待建 `docs/specs/spike/vault-ledger-and-approvals.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
+| `WK-REQ-006` | `workernel` CLI / `workernel-mcp` 双接口对等契约、`workernel doctor` 平台能力探针及双宿主（`Codex` + `AGY`）端到端联调验收 | `M0`、`M3` | 待设计 | 待建 Issue | 待建 `docs/specs/spike/cli-mcp-and-doctor.md` | [v2.2 立项规格](sources/coco_workernel_design_v2.2.md) |
 
 ## 原始需求快照索引（`sources/`）
 
-`docs/requirements/sources/` 用于保存用户提供的不可变原始需求材料，默认不整目录读取，仅在任务命中下方索引条目时按需查阅指定片段。
+`docs/requirements/sources/` 保存经用户确认并通过冷启动架构复审的不可变原始立项规格，默认不整目录读取，仅在任务命中对应章节时按需查阅。
 
 | 文件 | 来源与日期 | 适用范围 | 备注 |
 | --- | --- | --- | --- |
-| <待补充> | <待补充> | <待补充> | 保持原字节只读，不直接修改 |
+| [coco_workernel_design_v2.2.md](sources/coco_workernel_design_v2.2.md) | `CoCo (WorKernel + ManaKit)` 项目启动规格说明书 `v2.2`（2026-12-21，通过 `GPT-6 Astra` 冷启动终审） | 原始需求提炼、双仓架构、五主体安全边界、双模 `00~99` Vault、五大核心机制、旧仓提取清单与 `M0 -> M3` 路线图 | 保持原字节只读，不直接修改 |

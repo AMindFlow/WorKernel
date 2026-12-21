@@ -10,7 +10,19 @@ Autonomously decide how to fulfill authorized requirements; never redefine requi
 - **Documentation Language**: Root `AGENTS.md` stays in English. All other project-owned documentation follows `中文` (matched to the user's language unless explicitly overridden; preserve code, identifiers, commands, quoted text, and externally required formats in their original language).
 - **PR Review Method**: `Local Codex GPT-6 Astra medium read-only review (codex MCP: model=gpt-6-astra, reasoningEffort=medium, sandbox=read-only) + cross-family AGY gemini-4-neon-high read-only review for Codex-authored diffs` (full fallback ladder in [git.md](docs/workflow/git.md)).
 - **Merge Policy**: `auto (Merge Queue if enabled, fallback: update-branch + verified PR merge)` (two-stage Pre-push / Pre-merge gates and capability fallback ladder in [git.md](docs/workflow/git.md)).
-- **Interaction Habits**: Treat questions, discussion, analysis, and planning as read-only until execution is authorized. Never guess human-owned project identity, tech stack, or unconfirmed requirements. Keep [roadmap.md](docs/project/roadmap.md) in its template state until the user provides a sufficiently complete vision and requirements — never auto-invent vague phases; once vision and requirements are concrete, collaborate with the user to design and confirm phased milestones before decomposing feature specs.
+- **Interaction Habits**: Treat questions, discussion, analysis, and planning as read-only until execution is authorized. Never guess human-owned project identity, tech stack, or unconfirmed requirements. Keep [roadmap.md](docs/project/roadmap.md) aligned with confirmed user milestones (`M0 -> M3`) — never auto-invent speculative phases; decompose feature specs in `docs/specs/spike/` for active authorized milestones.
+
+## Multi-Agent Orchestration & MITNC-1.0 Compliance
+
+- **Orchestrator & Worker Dispatch (`Orchestrator (Carbon)` -> `codex` + `agy`)**:
+  - Coordinate workpacks from `agy` (`Orchestrator (Carbon)`), dispatching complex kernel/state-machine/Seatbelt/Keychain/SQLite tasks to `codex` MCP (`model: "gpt-6.2-sol"`, `reasoningEffort: "high"`, or `model: "gpt-6-astra"`, `reasoningEffort: "medium"`, explicit `sandbox: "workspace-write"`, never `fullAuto: true`) inside isolated `git worktree`s, and dispatching parallel scaffolding, adapters, tests, and docs to `agy` workers (`invoke_subagent` / `run_workflow` with `workspace: "share"` or `"branch"`, or headless `agy --model gemini-4-neon-xhigh`).
+- **Mandatory Local Cross-Review (`codex` `gpt-6-astra` `medium` + Cross-Family Gate)**:
+  - Substantive changes authored by `agy` / Gemini MUST pass local read-only review via `codex` MCP (`model: "gpt-6-astra"`, `reasoningEffort: "medium"`, `sandbox: "read-only"`, explicit `workingDirectory` and exact diff/SHA/spec scope).
+  - Substantive changes authored by `codex` / GPT MUST pass independent cross-family read-only review via `agy --model gemini-4-neon-high --output-format json -p "<read-only review prompt>"` (and optional `gpt-6-astra` `medium` adversarial invariant check). Pass only minimal objective context packs (specs, diffs, SHAs, verification commands).
+- **`MITNC-1.0` (`MIT + NO CLAUDE`) Hard Guardrail**:
+  - This repository is licensed under `MITNC-1.0` (`LicenseRef-MITNC-1.0`, see [LICENSE](LICENSE)). Never invoke Anthropic / Claude models (`claude-*`, `Claude Code`) on any code, spec, diff, or prompt of this repository; route all tasks strictly across Gemini 4 (`agy`) and OpenAI GPT-6 (`codex`).
+- **Read-Only Extraction Baselines**:
+  - Treat `/Users/masterbee/Codesktop/tools/CoCo` (`CoCo v0.3.0`) and `/Users/masterbee/Codesktop/skills/managit` as strictly read-only reference sources when extracting reusable modules.
 
 ## Documentation Entry & Progressive Disclosure
 
