@@ -1,0 +1,1 @@
+"""Canonical Vault machine objects."""
