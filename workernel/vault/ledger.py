@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -237,48 +238,62 @@ class VaultLedger:
             _private_path(destination, self.cloud_vault_path)
         parent_fd = _open_directory(worktree_dir)
         try:
-            os.mkdir(".coco-context", mode=0o700, dir_fd=parent_fd)
+            try:
+                os.mkdir(".coco-context", mode=0o700, dir_fd=parent_fd)
+            except FileExistsError:
+                pass
+            context_fd = _open_directory(destination)
         finally:
             os.close(parent_fd)
-        allowed = (self.project_root / "wiki", self.vault_root / "10 - 🧠 Global")
-        seeds = [self.project_root / "AGENTS.md", self.project_root / "wiki" / "README.md",
-                 self.handoffs / "CURRENT.md", self.vault_root / "10 - 🧠 Global" / "00-Index.md"]
-        queue = [(path, 1) for path in seeds] if max_hops > 1 else []
-        seen = set()
-        entries = ([f"- pointer: `{path.relative_to(self.vault_root)}`" for path in seeds]
-                   if max_hops == 1 else [])
-        while queue:
-            source, depth = queue.pop(0)
-            if source in seen:
-                continue
-            seen.add(source)
-            try:
-                fd = _open_directory(source.parent)
+        try:
+            names = os.listdir(context_fd)
+            for name in names:
+                if not stat.S_ISREG(os.stat(name, dir_fd=context_fd, follow_symlinks=False).st_mode):
+                    raise WorKernelError("SYMLINK_NOT_ALLOWED", "Context entries must be regular files")
+            os.fchmod(context_fd, 0o700)
+            for name in names:
+                os.unlink(name, dir_fd=context_fd)
+            allowed = (self.project_root / "wiki", self.vault_root / "10 - 🧠 Global")
+            seeds = [self.project_root / "AGENTS.md", self.project_root / "wiki" / "README.md",
+                     self.handoffs / "CURRENT.md", self.vault_root / "10 - 🧠 Global" / "00-Index.md"]
+            queue = [(path, 1) for path in seeds] if max_hops > 1 else []
+            seen = set()
+            entries = ([f"- pointer: `{path.relative_to(self.vault_root)}`" for path in seeds]
+                       if max_hops == 1 else [])
+            while queue:
+                source, depth = queue.pop(0)
+                if source in seen:
+                    continue
+                seen.add(source)
                 try:
-                    content = _read_file(fd, source.name).decode("utf-8")
-                finally:
-                    os.close(fd)
-            except FileNotFoundError:
-                continue
-            name = f"context-{len(entries) + 1}.md"
-            # Links become explicit pointers; original relative links cannot escape the bundle.
-            links = re.findall(r"\[\[([^\]\n]+)\]\]", content)
-            text = re.sub(r"\[\[([^\]\n]+)\]\]", r"`pointer: \1`", content)
-            atomic_publish_exclusive(destination / name, text.encode("utf-8"), is_machine_json=False)
-            os.chmod(destination / name, 0o444)
-            entries.append(f"- [{source.relative_to(self.vault_root)}]({name})")
-            if depth + 1 < max_hops:
-                for link in links:
-                    target = link.split("|", 1)[0].split("#", 1)[0]
-                    if not target or Path(target).is_absolute():
-                        continue
-                    candidate = Path(os.path.normpath(source.parent / target))
-                    if candidate.suffix != ".md":
-                        candidate = candidate.with_name(candidate.name + ".md")
-                    if any(_inside(candidate, root) for root in allowed):
-                        queue.append((candidate, depth + 1))
-        index = (f"# {self.project_slug} 上下文\n\n最大读取跳数：{max_hops}（包含本索引）。\n\n" + "\n".join(entries) + "\n")
-        atomic_publish_exclusive(destination / "INDEX.md", index.encode("utf-8"), is_machine_json=False)
-        os.chmod(destination / "INDEX.md", 0o444)
-        os.chmod(destination, 0o555)
-        return destination
+                    fd = _open_directory(source.parent)
+                    try:
+                        content = _read_file(fd, source.name).decode("utf-8")
+                    finally:
+                        os.close(fd)
+                except FileNotFoundError:
+                    continue
+                name = f"context-{len(entries) + 1}.md"
+                # Links become explicit pointers; original relative links cannot escape the bundle.
+                links = re.findall(r"\[\[([^\]\n]+)\]\]", content)
+                text = re.sub(r"\[\[([^\]\n]+)\]\]", r"`pointer: \1`", content)
+                atomic_publish_exclusive(destination / name, text.encode("utf-8"), is_machine_json=False)
+                os.chmod(destination / name, 0o444)
+                entries.append(f"- [{source.relative_to(self.vault_root)}]({name})")
+                if depth + 1 < max_hops:
+                    for link in links:
+                        target = link.split("|", 1)[0].split("#", 1)[0]
+                        if not target or Path(target).is_absolute():
+                            continue
+                        candidate = Path(os.path.normpath(source.parent / target))
+                        if candidate.suffix != ".md":
+                            candidate = candidate.with_name(candidate.name + ".md")
+                        if any(_inside(candidate, root) for root in allowed):
+                            queue.append((candidate, depth + 1))
+            index = (f"# {self.project_slug} 上下文\n\n最大读取跳数：{max_hops}（包含本索引）。\n\n" + "\n".join(entries) + "\n")
+            atomic_publish_exclusive(destination / "INDEX.md", index.encode("utf-8"), is_machine_json=False)
+            os.chmod(destination / "INDEX.md", 0o444)
+            return destination
+        finally:
+            os.fchmod(context_fd, 0o555)
+            os.close(context_fd)

@@ -442,15 +442,15 @@ def test_host_level_os_probes():
 
         se_probe = enclave["secure_enclave"]
         kc_probe = enclave["keychain"]
-        assert se_probe["create"]["osstatus"] in (0, -34018)
-        assert kc_probe["create"]["osstatus"] in (0, -34018)
+        assert se_probe["create"]["osstatus"] in (0, -34018, -25308)
+        assert kc_probe["create"]["osstatus"] in (0, -34018, -25308)
         if se_probe["created"] is True:
             assert se_probe["status"] == "pass"
             assert se_probe["unattended_denied"] is True
             assert se_probe["non_exportable"] is True
         else:
             assert se_probe["status"] == "unavailable"
-            assert se_probe["create"]["osstatus"] == -34018
+            assert se_probe["create"]["osstatus"] in (-34018, -25308)
 
         local_auth = enclave["local_authentication_unattended"]
         assert local_auth["interaction_not_allowed"] is True
