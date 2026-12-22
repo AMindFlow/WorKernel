@@ -31,6 +31,7 @@ from workernel.kernel.wave_coordinator import (
     teardown_attempt_runtime, verify_and_strip_coco_context, _alive, _terminate,
 )
 from workernel.vault.propose import propose_vault_note
+from workernel.vault.reader import read_vault_knowledge
 from workernel.probes.runner import run_doctor
 from workernel.runner.runner import ZeroOrphanRunner
 from workernel.vault.atomic_publish import _open_directory, _read_file, atomic_publish_exclusive
@@ -41,7 +42,7 @@ from workernel.vault.ledger import VaultLedger, _component, resolve_project_vaul
 CANONICAL_OPERATIONS = (
     "doctor", "project.init", "contract.freeze", "wave.dispatch", "wave.status",
     "wave.wait", "attempt.seal",
-    "candidate.verify", "approval.verify", "checkpoint.sync", "recovery.resume", "vault.propose",
+    "candidate.verify", "approval.verify", "checkpoint.sync", "recovery.resume", "vault.propose", "vault.read",
 )
 
 
@@ -352,6 +353,16 @@ class WorKernelService:
             source_device=source_device, created=created, tags=tags,
             forbidden_patterns=forbidden_patterns, coco_home=self.coco_home)
 
+    def vault_read(self, *, action="index", repo_root=None, vault_root=None, project_slug=None,
+                   privacy_tier=None, cloud_vault_path=None, local_private_vault_path=None,
+                   scope="all", rel_path=None, max_lines=200, frontmatter_only=False):
+        return read_vault_knowledge(
+            action=action, repo_root=repo_root, vault_root=vault_root, project_slug=project_slug,
+            privacy_tier=privacy_tier, cloud_vault_path=cloud_vault_path,
+            local_private_vault_path=local_private_vault_path,
+            coco_home=self.coco_home,
+            scope=scope, rel_path=rel_path, max_lines=max_lines, frontmatter_only=frontmatter_only)
+
     def candidate_verify(self, *, project_slug, candidate_oid, source_dir, out_dir=None,
                          build_argv, oracle_root, contract, suite_dir, suite_argv,
                          vault_root, privacy_tier="cloud-ok", oracle_manifest=None,
@@ -661,6 +672,8 @@ _ORACLES = _object("Declarative private oracle manifest.", {
 _FIELDS = {key: _field("string", description) for key, description in {
     "project_slug": "Project identifier used in runtime and Vault paths.",
     "project_root": "Project source root directory.", "repo_root": "Source repository to mirror.",
+    "coco_home": "Override control-plane home for Vault path resolution.",
+    "rel_path": "Vault-relative Markdown document path within the allowed knowledge scope.",
     "cloud_vault_path": "Configured cloud Vault root directory.",
     "local_private_vault_path": "Explicit local private Vault root directory.",
     "remote_url": "Git remote URL or local remote repository path.",
@@ -732,6 +745,8 @@ _FIELDS.update({
             "updated": "Checkpoint update timestamp.",
         }.items()
     }, additional={"$ref": "#/$defs/jsonValue"}),
+    "max_lines": _field("integer", "Maximum document lines to return.", minimum=1, maximum=500, default=200),
+    "frontmatter_only": _field("boolean", "Return only bounded document frontmatter.", default=False),
     "lease_epoch": _field("integer", "Monotonically increasing remote lease epoch."),
     "scope": _field("string", "Proposal inbox scope.", enum=["project", "global"]),
     "action": _field("string", "Requested knowledge change.", enum=["create", "update", "supersede"]),
@@ -769,12 +784,19 @@ _DESCRIPTIONS = (
     "Publish an immutable checkpoint, remote lease and read-only context.",
     "Reap orphaned rooms and resume from a hash-verified remote checkpoint.",
     "Publish a screened knowledge proposal to the configured Vault inbox.",
+    "Index, list or read scoped Vault knowledge without changing any files.",
 )
 TOOL_DEFINITIONS = []
 for _operation, _description in zip(CANONICAL_OPERATIONS, _DESCRIPTIONS):
     _parameters = inspect.signature(getattr(WorKernelService, _operation.replace(".", "_"))).parameters
     _properties = {key: _nullable(_FIELDS[key]) if value.default is None else _FIELDS[key]
                    for key, value in _parameters.items() if key != "self"}
+    if _operation == "vault.read":
+        _properties.update({
+            "action": _field("string", "Knowledge retrieval action.", enum=["index", "list", "read"], default="index"),
+            "scope": _field("string", "Knowledge listing scope.", enum=["all", "project", "global"], default="all"),
+            "repo_root": _nullable(_field("string", "Repository containing optional manakit.toml routing configuration.")),
+        })
     TOOL_DEFINITIONS.append({
         "name": _operation, "description": _description,
         "inputSchema": {"type": "object", "properties": _properties,
@@ -790,3 +812,10 @@ for _operation, _description in zip(CANONICAL_OPERATIONS, _DESCRIPTIONS):
                             "publicSchema": _PUBLIC_SCHEMA,
                         }},
     })
+    if _operation == "vault.read":
+        TOOL_DEFINITIONS[-1]["inputSchema"].update({
+            "if": {"type": "object", "required": ["action"],
+                   "properties": {"action": {"type": "string", "const": "read"}}},
+            "then": {"type": "object", "required": ["rel_path"],
+                     "properties": {"rel_path": {"type": "string", "minLength": 1}}},
+        })

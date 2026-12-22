@@ -6,8 +6,12 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 import venv
 
+from workernel.errors import WorKernelError
+from workernel.fence.projection import _ensure_directory
+from workernel.interfaces.setup_ops import build_macos_gui_app, gui_app_bundle_path, gui_swift_source_path
 
 _ENTRYPOINTS = {
     "workernel": "workernel.interfaces.cli",
@@ -15,6 +19,7 @@ _ENTRYPOINTS = {
     "workernel-mcp": "workernel.interfaces.mcp_server",
     "workernel-box-run": "workernel.fence.box_run",
     "workernel-host-fence": "workernel.fence.host_fence",
+    "workernel-setup": "workernel.interfaces.cli:setup_gui_main",
 }
 
 
@@ -28,6 +33,9 @@ def main(argv=None):
     parser.add_argument("--source-dir", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--skip-venv-install", action="store_true",
                         help="use offline source wiring without invoking pip")
+    gui = parser.add_mutually_exclusive_group()
+    gui.add_argument("--build-gui", action="store_true")
+    gui.add_argument("--skip-gui", action="store_true")
     args = parser.parse_args(argv)
     home = args.coco_home.expanduser().absolute()
     environment = (args.venv_dir or home / "venv").expanduser().absolute()
@@ -37,6 +45,7 @@ def main(argv=None):
     manakit = args.manakit_bin.expanduser().resolve() if args.manakit_bin else None
     if manakit is not None and (not manakit.is_file() or not os.access(manakit, os.X_OK)):
         parser.error("--manakit-bin must be an executable file")
+    os.close(_ensure_directory(home, private=True))
     python = environment / "bin/python"
     if not (environment / "pyvenv.cfg").is_file():
         venv.EnvBuilder(with_pip=False, symlinks=True).create(environment)
@@ -52,7 +61,9 @@ def main(argv=None):
     user_bin = args.bin_dir.expanduser().absolute()
     local_bin.mkdir(parents=True, exist_ok=True)
     user_bin.mkdir(parents=True, exist_ok=True)
-    for name, module in _ENTRYPOINTS.items():
+    for name, entrypoint in _ENTRYPOINTS.items():
+        module, _, function = entrypoint.partition(":")
+        function = function or "main"
         target = environment / "bin" / name
         # A shell/Python polyglot supports interpreter paths containing spaces.
         target.write_text(
@@ -64,8 +75,8 @@ def main(argv=None):
             "    from workernel import __version__\n"
             "    print(__version__)\n"
             "    raise SystemExit(0)\n"
-            f"from {module} import main\n"
-            "raise SystemExit(main())\n", encoding="utf-8")
+            f"from {module} import {function}\n"
+            f"raise SystemExit({function}())\n", encoding="utf-8")
         target.chmod(0o755)
         for directory in {local_bin, user_bin}:
             link = directory / name
@@ -86,9 +97,19 @@ def main(argv=None):
             elif link.exists():
                 parser.error(f"refusing to replace existing file: {link}")
             link.symlink_to(manakit)
+    gui_app = {"built": False, "reused": False, "bundle_path": str(gui_app_bundle_path(home))}
+    gui_source = source / "workernel/macos_gui/CoCoSetupApp.swift"
+    if not args.skip_gui and gui_source.is_file() and (
+            args.build_gui or (sys.platform == "darwin" and os.access("/usr/bin/swiftc", os.X_OK))):
+        try:
+            gui_app = build_macos_gui_app(coco_home=home, source_path=gui_source)
+        except (WorKernelError, OSError) as exc:
+            if args.build_gui:
+                parser.error(str(exc))
+            gui_app["error"] = str(exc)
     print(json.dumps({"coco_home": str(home), "venv_dir": str(environment),
                       "bin_dir": str(user_bin), "executables": list(_ENTRYPOINTS) +
-                      (["manakit"] if manakit else [])}))
+                      (["manakit"] if manakit else []), "gui_app": gui_app}))
     return 0
 
 

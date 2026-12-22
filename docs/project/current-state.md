@@ -12,12 +12,13 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：`M0`–`M3.5.2` 全部完成（含本地目录体系收敛与去硬编码整改、真实 `codex` / `agy` 二进制箱内执行闭环、`wave.dispatch` 端到端工位物化、`workernel approval.sign` 交互式 TTY 签发 CLI、`workernel cleanroom` 显式查看与清理、`vault.propose` 受控提案、12 操作完整 MCP JSON Schema 与本机隔离 venv 入口安装，`docs/specs/spike/` 已清空）。
+- **当前阶段**：`M0`–`M4` 全部完成（含新设备冷启动 `COLD_START.md` + `scripts/bootstrap_macos.sh`、纯 Apple 原生 SwiftUI `CoCo Setup.app` / `workernel-setup` 配置与 Touch ID 授权应用、CLI 专属 `workernel setup` 全局 MCP 注册与体检、第 13 个规范 CLI/MCP 操作 `vault.read` 跨沙箱只读知识库检索，以及全部 M0–M3.5.2 内核与目录治理基线，`docs/specs/spike/` 已清空）。
 - **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经交叉审查后合入）。
 - **开源/源码可用协议**：`MIT + NO CLAUDE License (MITNC-1.0)`（`pyproject.toml` 已声明 `license = "LicenseRef-MITNC-1.0"`，零第三方运行期依赖）。
 
 ## 阶段焦点
 
+- **M4 冷启动、原生 GUI 与默认知识库可读性基线**：新 Mac 可凭 `COLD_START.md` 与 `scripts/bootstrap_macos.sh` 从 0 安装全部 7 个入口及本地编译签名的 `~/.agents/.coco/apps/CoCo Setup.app`（`workspace_home` 仍严格惰性不预建）；`workernel-mcp` 新增第 13 个规范工具 `vault.read`，配合 `workernel setup register-mcp` 与 `ManaKit` 的 `.coco-context/` + AGY `rules/AGENTS.md`，使 Codex CLI、Codex Desktop 与 AGY CLI 默认可读活跃 Cloud / `LOCAL_ONLY` 项目知识库。
 - **M3.5.2 目录治理基线**：内部控制面 `~/.agents/.coco` 仅初始化 `credentials/`、`workernel/` 与 `config.json`（移除 4 个悬空旧子目录预建并安全清理空目录，其余运行子目录按需 `0700` 创建）；用户可见工作区统一由 `workspace_home`（默认 `~/Documents/CoCo`）按需惰性派生 `Cloud`/`Vault`/`Codesktop`/`Cleanroom`；三箱与候选核验目录收敛至 `Cleanroom/` 并经 Darwin Seatbelt 严密隔离同级目录，内部 Git/Enclave 瞬态临时文件收敛至 `<COCO_HOME>/workernel/tmp/`。
 
 - 保持 `WorKernel` 与 `ManaKit` 双仓接口契约、`MITNC-1.0` 零 Claude 红线与 macOS 真机红测回归稳定。
@@ -38,4 +39,4 @@ read_when:
 
 - 即时接手与总结：[跨会话交接文档](../.agent/handoff.md)
 - 阶段目标与红测门禁：[项目路线图](roadmap.md)
-- 已生效规格：[platform-admission-matrix.md](../specs/official/platform-admission-matrix.md)、[fence-and-leases.md](../specs/official/fence-and-leases.md)、[cleanroom-referee.md](../specs/official/cleanroom-referee.md)、[vault-ledger-and-approvals.md](../specs/official/vault-ledger-and-approvals.md)、[cli-mcp-and-doctor.md](../specs/official/cli-mcp-and-doctor.md)
+- 已生效规格：[platform-admission-matrix.md](../specs/official/platform-admission-matrix.md)、[fence-and-leases.md](../specs/official/fence-and-leases.md)、[cleanroom-referee.md](../specs/official/cleanroom-referee.md)、[vault-ledger-and-approvals.md](../specs/official/vault-ledger-and-approvals.md)、[cli-mcp-and-doctor.md](../specs/official/cli-mcp-and-doctor.md)、[cold-start-and-macos-setup-gui.md](../specs/official/cold-start-and-macos-setup-gui.md)

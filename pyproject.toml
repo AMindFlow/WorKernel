@@ -24,6 +24,7 @@ workerneld = "workernel.kernel.daemon:main"
 workernel-mcp = "workernel.interfaces.mcp_server:main"
 workernel-box-run = "workernel.fence.box_run:main"
 workernel-host-fence = "workernel.fence.host_fence:main"
+workernel-setup = "workernel.interfaces.cli:setup_gui_main"
 
 [tool.setuptools.packages.find]
 where = ["."]

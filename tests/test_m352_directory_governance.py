@@ -376,7 +376,7 @@ def test_service_cleanroom_and_control_plane_temp(layout, monkeypatch):
     assert seen[1].name.startswith("wk-candidate-")
     assert all(not path.exists() for path in seen)
     assert not list(tmp.iterdir())
-    assert len(CANONICAL_OPERATIONS) == len(TOOL_DEFINITIONS) == 12
+    assert len(CANONICAL_OPERATIONS) == len(TOOL_DEFINITIONS) == 13
     schema = next(t["inputSchema"] for t in TOOL_DEFINITIONS if t["name"] == "candidate.verify")
     assert "out_dir" not in schema["required"] and {"type": "null"} in schema["properties"]["out_dir"]["anyOf"]
 

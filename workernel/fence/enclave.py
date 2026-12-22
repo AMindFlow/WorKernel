@@ -157,7 +157,7 @@ def verify_approval_receipt(approval_obj, pubkey_pem_path, *, expected_candidate
 
 
 def _verify_human_presence(reason, *, coco_home=None):
-    """Compile the trusted bridge locally; only the TTY entry point calls this."""
+    """Compile the trusted bridge locally for explicit human authentication."""
     source = Path(secure_enclave.__file__).with_name("enclave_bridge.swift")
     try:
         with tempfile.TemporaryDirectory(prefix="wk-human-auth-", dir=control_plane_tmp_dir(coco_home)) as directory:
@@ -174,8 +174,8 @@ def _verify_human_presence(reason, *, coco_home=None):
         raise WorKernelError("HARDWARE_INTERACTION_REQUIRED", "Human presence authentication failed") from exc
 
 
-def _publish_key(path, content, mode, *, reuse=False):
-    """Publish complete key material exclusively, never follow target symlinks."""
+def _publish_key(path, content, mode, *, reuse=False, replace=False):
+    """Publish complete key material, replacing it only for explicit rotation."""
     fd = _open_directory(path.parent, create=True)
     temporary = None
     try:
@@ -189,12 +189,15 @@ def _publish_key(path, content, mode, *, reuse=False):
             os.fsync(opened)
         finally:
             os.close(opened)
-        try:
-            _publish(fd, temporary, path.name)
-        except FileExistsError:
-            existing = _read_file(fd, path.name)
-            if not reuse and existing != content:
-                raise WorKernelError("VAULT_IMMUTABLE_CONFLICT", "Public key destination already differs")
+        if replace:
+            os.replace(temporary, path.name, src_dir_fd=fd, dst_dir_fd=fd)
+        else:
+            try:
+                _publish(fd, temporary, path.name)
+            except FileExistsError:
+                existing = _read_file(fd, path.name)
+                if not reuse and existing != content:
+                    raise WorKernelError("VAULT_IMMUTABLE_CONFLICT", "Public key destination already differs")
         opened = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
         try:
             info = os.fstat(opened)
