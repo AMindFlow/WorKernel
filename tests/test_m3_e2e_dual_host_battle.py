@@ -68,7 +68,10 @@ from workernel.fence.seatbelt import run_in_seatbelt
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-MANAKIT_RELEASE_BIN = Path("/Users/masterbee/Codesktop/CoCo/ManaKit/target/release/manakit")
+COCO_ROOT = Path(__file__).resolve().parents[2]
+if COCO_ROOT.name == ".worktrees":
+    COCO_ROOT = COCO_ROOT.parent
+MANAKIT_RELEASE_BIN = COCO_ROOT / "ManaKit/target/release/manakit"
 
 CLOSED_FEEDBACK_KEYS = frozenset(
     {"violated_ac_id", "public_symbol", "failure_code", "template_id"}

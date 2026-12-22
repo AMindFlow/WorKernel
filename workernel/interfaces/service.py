@@ -7,10 +7,10 @@ import os
 import re
 import sqlite3
 import subprocess
-import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
+from workernel.cleanroom._runtime import cleanroom_run_dir
 from workernel.cleanroom.box1_build import run_box1_build
 from workernel.cleanroom.box2a_oracle import run_box2a_oracle
 from workernel.cleanroom.box2b_suite import combine_referee_verdicts, run_box2b_suite
@@ -20,7 +20,7 @@ from workernel.cleanroom.feedback import (
 )
 from workernel.errors import WorKernelError
 from workernel.fence.enclave import verify_approval_receipt
-from workernel.fence.home_layout import init_coco_home
+from workernel.fence.home_layout import init_coco_home, resolve_coco_home, ensure_control_plane_subdir
 from workernel.fence.projection import _content, project_workspace, scan_tree_manifest
 from workernel.kernel.git_bare import PrivateBareRepo, _execute
 from workernel.kernel.state_machine import KernelStateMachine
@@ -52,8 +52,7 @@ def error_envelope(operation, exc):
 
 class WorKernelService:
     def __init__(self, coco_home=None):
-        self.coco_home = Path(coco_home or os.environ.get("COCO_HOME") or
-                              Path.home() / ".agents/.coco").expanduser().absolute()
+        self.coco_home = resolve_coco_home(coco_home)
 
     def dispatch(self, operation, payload=None):
         if operation not in CANONICAL_OPERATIONS:
@@ -96,10 +95,13 @@ class WorKernelService:
         return self.coco_home / "workernel/repos" / (_component(project_slug) + ".git")
 
     def _fenced_marker(self, project_slug):
-        return self.coco_home / "workernel/fenced" / f"{_component(project_slug)}.json"
+        name = f"{_component(project_slug)}.json"
+        return ensure_control_plane_subdir(self.coco_home, "fenced") / name
 
     def _check_fenced(self, project_slug):
-        if os.path.lexists(self._fenced_marker(project_slug)):
+        fenced_dir = self.coco_home / "workernel/fenced"
+        name = f"{_component(project_slug)}.json"
+        if os.path.lexists(fenced_dir / name):
             raise WorKernelError("FENCED_LOST_OWNERSHIP", "This local project has lost ownership")
 
     @staticmethod
@@ -107,10 +109,11 @@ class WorKernelService:
         return VaultLedger(vault_root, project_slug, privacy_tier=privacy_tier,
                            cloud_vault_path=cloud_vault_path)
 
-    def doctor(self, *, full_probes=False, check_mount=()):
+    def doctor(self, *, full_probes=False, check_mount=(), workspace_home=None):
         if type(full_probes) is not bool or not isinstance(check_mount, (list, tuple)):
             raise WorKernelError("INVALID_PAYLOAD", "Expected probe flag and mount path array")
-        report = run_doctor(full_probes=full_probes, check_mount=check_mount)
+        report = run_doctor(full_probes=full_probes, check_mount=check_mount, coco_home=self.coco_home,
+                            workspace_home=workspace_home)
         paths = {name: self.coco_home / name for name in ("config.json", "workernel", "credentials")}
         home_exists = self.coco_home.is_dir() and not any(
             path.is_symlink() for path in (self.coco_home, *self.coco_home.parents))
@@ -125,7 +128,7 @@ class WorKernelService:
         }
         return report
 
-    def project_init(self, *, project_slug, privacy_tier, cloud_vault_path,
+    def project_init(self, *, project_slug, privacy_tier, cloud_vault_path=None,
                      repo_root=None, local_private_vault_path=None,
                      repo_privacy_tier=None, vault_privacy_tier=None, remote_url=None):
         bare = self._bare(project_slug)
@@ -134,11 +137,13 @@ class WorKernelService:
             local_private_vault_path=local_private_vault_path,
             repo_privacy_tier=repo_privacy_tier, vault_privacy_tier=vault_privacy_tier)
         with self._store():
+            ensure_control_plane_subdir(self.coco_home, "repos")
             if not bare.exists():
                 if repo_root is not None:
-                    PrivateBareRepo.mirror_from_source(repo_root, bare)
+                    PrivateBareRepo.mirror_from_source(repo_root, bare, coco_home=self.coco_home)
                 else:
                     bare.mkdir(mode=0o700)
+                    ensure_control_plane_subdir(self.coco_home, f"repos/{bare.name}")
                     _execute(["init", "--bare", "--template=", str(bare)])
         return {"project_slug": project_slug, "coco_home": str(self.coco_home),
                 "bare_repo": str(bare), "vault_root": str(vault), "privacy_tier": privacy_tier}
@@ -284,7 +289,6 @@ class WorKernelService:
     def attempt_seal(self, *, attempt_id, project_slug, base_commit=None, workspace_dir=None,
                      owned_paths=None, message="seal attempt", base_manifest=None):
         self._check_fenced(project_slug)
-        sealed = self.coco_home / "workernel/sealed" / _component(attempt_id)
         bare = self._bare(project_slug)
         with self._store() as store:
             kernel = KernelStateMachine(store)
@@ -315,12 +319,14 @@ class WorKernelService:
                     verify_and_strip_coco_context(
                         workspace_dir, json.loads(runtime["coco_context_manifest_json"] or "null"))
             if base_manifest is None:
-                with tempfile.TemporaryDirectory(prefix="wk-baseline-") as directory:
-                    workspace = project_workspace(bare, base_commit, Path(directory).resolve(), attempt["track"])
+                with cleanroom_run_dir("wk-baseline-", coco_home=self.coco_home) as directory:
+                    workspace = project_workspace(bare, base_commit, directory, attempt["track"],
+                                                  coco_home=self.coco_home)
                     base_manifest = scan_tree_manifest(workspace)
+            sealed = ensure_control_plane_subdir(self.coco_home, "sealed") / _component(attempt_id)
             result = kernel.harvest_attempt(
                 attempt_id, ZeroOrphanRunner(store, self.coco_home), bare, base_commit,
-                workspace_dir, sealed, base_manifest, owned_paths, message)
+                workspace_dir, sealed, base_manifest, owned_paths, message, coco_home=self.coco_home)
             if runtime is not None:
                 with store.transaction() as conn:
                     conn.execute("UPDATE attempt_runtime SET sealed_commit_oid=? WHERE attempt_id=?",
@@ -346,7 +352,7 @@ class WorKernelService:
             source_device=source_device, created=created, tags=tags,
             forbidden_patterns=forbidden_patterns, coco_home=self.coco_home)
 
-    def candidate_verify(self, *, project_slug, candidate_oid, source_dir, out_dir,
+    def candidate_verify(self, *, project_slug, candidate_oid, source_dir, out_dir=None,
                          build_argv, oracle_root, contract, suite_dir, suite_argv,
                          vault_root, privacy_tier="cloud-ok", oracle_manifest=None,
                          review_attestation=None, cloud_vault_path=None, timeout_s=60):
@@ -366,36 +372,39 @@ class WorKernelService:
                 _execute(["cat-file", "-e", f"{candidate_oid}^{{commit}}"], cwd=bare)
             except subprocess.CalledProcessError as exc:
                 raise WorKernelError("CANDIDATE_NOT_FOUND", "Candidate commit is missing") from exc
-            with tempfile.TemporaryDirectory(prefix="wk-candidate-") as td:
-                snap_root = project_workspace(bare, candidate_oid, Path(td).resolve(), "test")
+            with cleanroom_run_dir("wk-candidate-", coco_home=self.coco_home) as td:
+                snap_root = project_workspace(bare, candidate_oid, td, "test", coco_home=self.coco_home)
                 # Inodes and timestamps differ across projections; bind Git content and modes.
                 source = _content(scan_tree_manifest(Path(source_dir).resolve()))
                 roots = [snap_root, *(p for p in snap_root.rglob("*") if p.is_dir())]
                 if not any(source == _content(scan_tree_manifest(root)) for root in roots):
                     raise WorKernelError("CANDIDATE_SOURCE_MISMATCH", "Source differs from candidate commit")
-        build = run_box1_build(source_dir, out_dir, build_argv, timeout_s=timeout_s, oracle_root=oracle_root)
-        artifact = build["artifact_sha256"]
-        if build["returncode"] != 0 or build["timed_out"]:
-            return {"verdict": "FAIL", "artifact_sha256": artifact,
-                    "sanitized_feedback": build_sanitized_feedback([]), "public_evidence_path": None}
-        oracle = run_box2a_oracle(build["sut_root"], artifact, oracle_root, contract,
-                                 oracle_manifest, timeout_s=timeout_s)
-        suite = run_box2b_suite(build["sut_root"], artifact, suite_dir, suite_argv,
-                               timeout_s=timeout_s, oracle_root=oracle_root)
-        verdict = combine_referee_verdicts(oracle, suite)
-        feedback = build_sanitized_feedback(oracle["violations"],
-                                            allowed_public_symbols=contract.get("public_symbols"))
-        if verdict["verdict"] == "FAIL" or (review_attestation is not None and
-                                            review_attestation.get("verdict") == "REJECTED"):
-            return {"verdict": "FAIL", "artifact_sha256": artifact,
-                    "sanitized_feedback": feedback, "public_evidence_path": None}
-        evidence = mint_public_evidence(project_slug, candidate_oid, artifact, oracle, suite,
-                                        sanitized_feedback=[], review_attestation=review_attestation)
-        path = self._ledger(vault_root, project_slug, privacy_tier,
-                            cloud_vault_path).publish_public_evidence(evidence)
-        return {"verdict": "PASS", "artifact_sha256": artifact, "sanitized_feedback": [],
-                "public_evidence": evidence, "public_evidence_sha256": evidence["public_evidence_sha256"],
-                "public_evidence_path": str(path)}
+        with (cleanroom_run_dir("wk-build-", coco_home=self.coco_home)
+              if out_dir is None else nullcontext(out_dir)) as out_dir:
+            build = run_box1_build(source_dir, out_dir, build_argv, timeout_s=timeout_s,
+                                   oracle_root=oracle_root, coco_home=self.coco_home)
+            artifact = build["artifact_sha256"]
+            if build["returncode"] != 0 or build["timed_out"]:
+                return {"verdict": "FAIL", "artifact_sha256": artifact,
+                        "sanitized_feedback": build_sanitized_feedback([]), "public_evidence_path": None}
+            oracle = run_box2a_oracle(build["sut_root"], artifact, oracle_root, contract,
+                                     oracle_manifest, timeout_s=timeout_s, coco_home=self.coco_home)
+            suite = run_box2b_suite(build["sut_root"], artifact, suite_dir, suite_argv,
+                                   timeout_s=timeout_s, oracle_root=oracle_root, coco_home=self.coco_home)
+            verdict = combine_referee_verdicts(oracle, suite)
+            feedback = build_sanitized_feedback(oracle["violations"],
+                                                allowed_public_symbols=contract.get("public_symbols"))
+            if verdict["verdict"] == "FAIL" or (review_attestation is not None and
+                                                review_attestation.get("verdict") == "REJECTED"):
+                return {"verdict": "FAIL", "artifact_sha256": artifact,
+                        "sanitized_feedback": feedback, "public_evidence_path": None}
+            evidence = mint_public_evidence(project_slug, candidate_oid, artifact, oracle, suite,
+                                            sanitized_feedback=[], review_attestation=review_attestation)
+            path = self._ledger(vault_root, project_slug, privacy_tier,
+                                cloud_vault_path).publish_public_evidence(evidence)
+            return {"verdict": "PASS", "artifact_sha256": artifact, "sanitized_feedback": [],
+                    "public_evidence": evidence, "public_evidence_sha256": evidence["public_evidence_sha256"],
+                    "public_evidence_path": str(path)}
 
     def approval_verify(self, *, approval, pubkey_pem_path, project_slug,
                         expected_candidate_oid=None, expected_public_evidence_sha256=None,
@@ -415,7 +424,7 @@ class WorKernelService:
         verified = verify_approval_receipt(
             approval, pubkey_pem_path, expected_candidate_oid=expected_candidate_oid,
             expected_public_evidence_sha256=expected_public_evidence_sha256,
-            expected_action=expected_action)
+            expected_action=expected_action, coco_home=self.coco_home)
         if verified["project_slug"] != project_slug:
             raise WorKernelError("APPROVAL_BINDING_MISMATCH", "Approval belongs to another project")
         path = None
@@ -662,7 +671,8 @@ _FIELDS = {key: _field("string", description) for key, description in {
     "hook_state_file": "Hook state JSON output path.", "wave_id": "Persistent wave identifier.",
     "attempt_id": "Persistent attempt identifier.", "workspace_dir": "Attempt workspace directory.",
     "message": "Commit message for the sealed attempt.", "candidate_oid": "Full candidate Git object identifier.",
-    "source_dir": "Candidate source tree directory.", "out_dir": "Cleanroom build output directory.",
+    "source_dir": "Candidate source tree directory.", "out_dir": "Optional build output directory; null allocates disposable cleanroom output (available to the build as OUT_DIR).",
+    "workspace_home": "Override workspace home for read-only diagnostics.",
     "oracle_root": "Restricted oracle directory.", "suite_dir": "Independent test suite directory.",
     "pubkey_pem_path": "Trusted approval public key PEM path.",
     "expected_candidate_oid": "Required candidate binding in the receipt.",

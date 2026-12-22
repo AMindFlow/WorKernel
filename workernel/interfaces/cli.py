@@ -5,6 +5,7 @@ from pathlib import Path
 
 from workernel import __version__
 from workernel.errors import WorKernelError
+from workernel.cleanroom._runtime import inspect_cleanroom, prune_cleanroom
 from workernel.fence.enclave import sign_and_publish_human_approval
 from workernel.interfaces.service import CANONICAL_OPERATIONS, WorKernelService, error_envelope
 
@@ -19,9 +20,17 @@ def main(argv=None):
     subcommands = parser.add_subparsers(dest="command", required=True)
     doctor = subcommands.add_parser("doctor", help="measure M0 macOS platform capabilities")
     doctor.add_argument("--coco-home", metavar="PATH")
+    doctor.add_argument("--workspace-home", metavar="PATH")
     doctor.add_argument("--json", action="store_true", help="emit structured JSON")
     doctor.add_argument("--full-probes", action="store_true", help="include launchd and disk-image probes")
     doctor.add_argument("--check-mount", action="append", default=[], metavar="PATH", help="inspect mount metadata read-only")
+    cleanroom = subcommands.add_parser("cleanroom", help="inspect or prune disposable cleanroom runs")
+    cleanroom.add_argument("action", choices=("status", "list", "prune", "clean"), nargs="?", default="status")
+    for flag in ("coco-home", "workspace-home", "cleanroom-dir"):
+        cleanroom.add_argument("--" + flag, metavar="PATH")
+    cleanroom.add_argument("--older-than-seconds", type=float)
+    cleanroom.add_argument("--dry-run", action="store_true")
+    cleanroom.add_argument("--json", action="store_true")
     for operation in (*CANONICAL_OPERATIONS[1:], "approval.sign"):
         command = subcommands.add_parser(operation)
         command.add_argument("--coco-home", metavar="PATH")
@@ -36,6 +45,28 @@ def main(argv=None):
             command.add_argument("--export-pubkey", dest="export_pubkey_path")
             command.add_argument("--allow-non-tty-test-signer", action="store_true", default=None)
     args = parser.parse_args(argv)
+    if args.command == "cleanroom":
+        kwargs = dict(coco_home=args.coco_home, workspace_home=args.workspace_home,
+                      cleanroom_dir=args.cleanroom_dir)
+        try:
+            if args.action in ("status", "list"):
+                report = inspect_cleanroom(**kwargs)
+            else:
+                report = prune_cleanroom(**kwargs, older_than_seconds=args.older_than_seconds,
+                                         dry_run=args.dry_run)
+        except WorKernelError as exc:
+            print(json.dumps(error_envelope("cleanroom", exc), ensure_ascii=False, allow_nan=False))
+            return 1
+        except ValueError as exc:
+            print(json.dumps(error_envelope("cleanroom", WorKernelError("INVALID_PAYLOAD", str(exc))),
+                             ensure_ascii=False, allow_nan=False))
+            return 1
+        except OSError as exc:
+            print(json.dumps(error_envelope("cleanroom", WorKernelError("OPERATION_FAILED", str(exc))),
+                             ensure_ascii=False, allow_nan=False))
+            return 1
+        print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2))
+        return 0
     service = WorKernelService(getattr(args, "coco_home", None))
     if args.command != "doctor":
         try:
@@ -73,7 +104,7 @@ def main(argv=None):
                 envelope = service.call(args.command, payload)
         print(json.dumps(envelope, ensure_ascii=False, allow_nan=False, indent=2))
         return 0 if envelope["ok"] else 1
-    envelope = service.call("doctor", {"full_probes": args.full_probes, "check_mount": args.check_mount})
+    envelope = service.call("doctor", {"full_probes": args.full_probes, "check_mount": args.check_mount, "workspace_home": args.workspace_home})
     if not envelope["ok"]:
         print(json.dumps(envelope, ensure_ascii=False, allow_nan=False, indent=2))
         return 1

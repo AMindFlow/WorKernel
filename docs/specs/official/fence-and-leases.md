@@ -4,9 +4,10 @@
 
 ## WK-FENCE-001 `~/.agents/.coco/`（`0700`）控制面防软链初始化与按需惰性隐私库
 
-- **要求** 控制面根路径支持 `COCO_HOME` 覆盖（默认 `~/.agents/.coco`），初始化强制校验目录及其父路径末段非符号链接且权限锁定 `0700`（含 `credentials/`、`workernel/`、`repos/`、`holdout-store/`、`restricted-evidence/`、`sealed/`、`boxes/`、`cleanroom/`）；`config.json` 中 `local_private_vault_path` 可用户自定义、默认 `~/Documents/CoCo/Vault`（严禁使用 `~/Vault-Local-Private`），且在常规初始化与 `cloud-ok` 模式下**绝不预先创建该目录**；`reviewer_routing` 严格遵守 `MITNC-1.0`，仅路由 `gpt <-> gemini-4-neon-high` 与 `gemini <-> gpt-6-astra`，拒绝 `claude` 家族配置。
+- **要求** `COCO_HOME`（默认 `~/.agents/.coco`）为隐藏控制面，目录描述符逐段拒绝软链，根目录、`credentials/`、`workernel/` 均为 `0700`，初始化仅创建这些目录与 `config.json`。`repos/boxes/sealed/rooms/runtime/fenced/tmp` 按需创建并锁定 `0700`；仅移除旧版 `holdout-store/restricted-evidence/git-indices/cleanroom` 中空且非软链的目录，保留非空遗留数据。Git 洁净视图、封存索引及审批临时文件统一置于 `workernel/tmp/` 并在使用后清理。
+- **工作区路径** 仅配置 `workspace_home`（默认 `~/Documents/CoCo`）及 `vault_path`、`local_private_vault_path`、`codesktop_dir`、`cleanroom_dir`（默认分别由其派生 `Cloud/Vault/Codesktop/Cleanroom`）。显式路径优先，工作区根优先级为显式参数、非空 `COCO_WORKSPACE_HOME`、配置、默认值；根切换时保留已自定义子路径并重新派生原默认路径。初始化和解析均不创建工作区目录。禁止旧版 `~/Vault-Local-Private` 及子路径、Cloud/Vault 相互包含（大小写不敏感）；`reviewer_routing` 仅允许 MITNC-1.0 批准的跨家模型。
 - **来源** [AMindFlow/WorKernel#1](https://github.com/AMindFlow/WorKernel/issues/1) · M1 · [v2.2.1 立项规格](../../requirements/sources/coco_workernel_design_v2.2.1.md) 第 2.4、2.5 部分。
-- **验收** 单元测试验证软链 `COCO_HOME` 被拒绝、目录权限 `0700`、`local_private_vault_path` 未被预建、`claude` 路由项被拒。
+- **验收** 单元测试验证软链 `COCO_HOME` 被拒绝、目录权限 `0700`、旧空目录清理与非空保留、工作区路径动态派生且未被预建、未获批准的评审路由项被拒。
 
 ## WK-FENCE-002 守护进程私有裸仓与零委托洁净 Git 执行器
 
@@ -16,7 +17,7 @@
 
 ## WK-FENCE-003 `1c` 角色过滤投影箱与 Seatbelt 最小白名单策略
 
-- **要求** 从私有裸仓向 `boxes/<attempt_id>/workspace/` 导出普通文件（`st_nlink == 1`），彻底剥离 `.git` 目录；非测试轨物理剥离 `tests/holdout/**`（仅驻留 `holdout-store/`）。提供 `workernel-host-fence`（常驻控制面围栏）与 Worker Seatbelt 策略生成器，硬性封禁读写 `~/.agents/.coco/**`（仅放行本 `Attempt` 的 `boxes/<attempt_id>/{workspace,ipc,tmp}`）、禁写 `<repo>/.git/**`、禁跨工位访问、禁创建符号链接 `(deny file-write-create (vnode-type SYMLINK))` 并采用最小 IPC 白名单。
+- **要求** 从私有裸仓向 `boxes/<attempt_id>/workspace/` 导出普通文件（`st_nlink == 1`），彻底剥离 `.git` 目录；非测试轨物理剥离 `tests/holdout/**`（由私有裸仓保留）。提供 `workernel-host-fence`（常驻控制面围栏）与 Worker Seatbelt 策略生成器，硬性封禁读写 `~/.agents/.coco/**`（仅放行本 `Attempt` 的 `boxes/<attempt_id>/{workspace,ipc,tmp}`）、禁写 `<repo>/.git/**`、禁跨工位访问及读写配置的 Cloud、Vault、Codesktop、Cleanroom（除包含本工位的根）、禁创建符号链接 `(deny file-write-create (vnode-type SYMLINK))` 并采用最小 IPC 白名单。
 - **来源** [AMindFlow/WorKernel#1](https://github.com/AMindFlow/WorKernel/issues/1) · M1 · [platform-admission-matrix.md](../official/platform-admission-matrix.md)。
 - **验收** 红队测试在 Seatbelt 内尝试跨工位读写、建软链逃逸、读控制面私有文件与直写 `<repo>/.git`，100% 返回 `EPERM`/`EACCES`。
 

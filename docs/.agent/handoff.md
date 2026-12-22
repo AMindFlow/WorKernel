@@ -11,16 +11,16 @@ read_when:
 
 ## 基线信息
 
-- **当前分支**：`main`（随 M3.5.1 PR 合入生效）
-- **当前阶段**：`M0`–`M3.5.1` 全部完成
+- **当前分支**：`main`（随 M3.5.2 PR 合入生效）
+- **当前阶段**：`M0`–`M3.5.2` 全部完成
 - **关联立项规格**：[coco_workernel_design_v2.2.2.md](../requirements/sources/coco_workernel_design_v2.2.2.md)
-- **Checkpoint 来源**：手工提炼（M3.5.1 真实 CLI 箱内执行热修收口，2026-12-22）
+- **Checkpoint 来源**：手工提炼（M3.5.2 本地目录体系收敛与去硬编码整改收口，2026-12-22）
 
 ## 即时接手
 
-- **已完成进展（`M0`–`M3.5.1` 全部闭环）**：
-  - `M0`–`M3.5`：平台探针、控制面围栏、私有裸库、三轨工作箱、`LOCAL_PEERPID` 鉴权、`SEALING` 双读收获、零残留 XNU Coalition Runner、三箱洁净室裁判、双模 Vault 账本、CLI/MCP 12 操作完整 Schema 1:1 对等、`workernel approval.sign`、`vault.propose` 及本机隔离 venv 安装。
-  - `M3.5.1`：补齐真实 `codex`（`--skip-git-repo-check` / `--ephemeral` / `--dangerously-bypass-approvals-and-sandbox` / 隔离 `<box>/tmp/codex-home`）与真实 `agy`（`--no-server` / `--dangerously-skip-permissions` / `--log-file <box>/tmp/agy.log`）的 `build_worker_argv`、`_run_worker` 环境隔离、LLM Driver Seatbelt 祖先 `file-read-metadata` + 细粒度网络与 transcript/`conversations`/`brain` 拒读规则，以及 `AttemptLoopbackProxy` 白名单 443 HTTPS `CONNECT` 透传（含本地上游代理级联）；新增禁用 `fake_bin` 的真机集成测试 `tests/test_m351_real_llm_workers.py` 全绿通过。
+- **已完成进展（`M0`–`M3.5.2` 全部闭环）**：
+  - `M0`–`M3.5.1`：平台探针、控制面围栏、私有裸库、三轨工作箱、`LOCAL_PEERPID` 鉴权、`SEALING` 双读收获、零残留 XNU Coalition Runner、三箱洁净室裁判、双模 Vault 账本、CLI/MCP 12 操作完整 Schema 1:1 对等、`workernel approval.sign`、`vault.propose`、真实 `codex` / `agy` 二进制箱内执行与白名单 HTTPS `CONNECT` 代理闭环。
+  - `M3.5.2`：清理 `init_coco_home` 4 个悬空旧子目录预建并安全清理空旧目录，运行子目录按需 `0700` 创建；引入 `workspace_home`（默认 `~/Documents/CoCo`）按需惰性派生 `Cloud`/`Vault`/`Codesktop`/`Cleanroom` 并清零 `probes/runner.py` 个人路径硬编码；收敛三箱与候选核验工作区至 `<cleanroom_dir>`（含 `workernel cleanroom status/prune` 及 Darwin Seatbelt 同级目录硬隔离），并将 `git_bare.py` / `enclave.py` 内部瞬态临时文件收敛至 `<COCO_HOME>/workernel/tmp/`。
 - **待按需读取路径**：
   - [wave-runtime-orchestration.md](../specs/official/wave-runtime-orchestration.md)
   - [human-interactive-approval.md](../specs/official/human-interactive-approval.md)
@@ -30,4 +30,4 @@ read_when:
 
 ## 未决风险与阻塞
 
-- `native_tamed_admitted` 依实测证据保守保持 `false`，Track-A 保持强制 `workernel_managed`；严禁预建 `~/Documents/CoCo/Vault` 或引入任何 Anthropic / Claude 调用（`MITNC-1.0`）。
+- `native_tamed_admitted` 依实测证据保守保持 `false`，Track-A 保持强制 `workernel_managed`；严禁预建 `~/Documents/CoCo/{Cloud,Vault,Codesktop,Cleanroom}` 或引入任何 Anthropic / Claude 调用（`MITNC-1.0`）。

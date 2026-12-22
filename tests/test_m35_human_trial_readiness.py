@@ -63,7 +63,10 @@ from workernel.vault.ledger import VaultLedger
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-MANAKIT_RELEASE_BIN = Path("/Users/masterbee/Codesktop/CoCo/ManaKit/target/release/manakit")
+COCO_ROOT = Path(__file__).resolve().parents[2]
+if COCO_ROOT.name == ".worktrees":
+    COCO_ROOT = COCO_ROOT.parent
+MANAKIT_RELEASE_BIN = COCO_ROOT / "ManaKit/target/release/manakit"
 ENCLAVE_BRIDGE_SWIFT = REPO_ROOT / "workernel" / "probes" / "enclave_bridge.swift"
 INSTALL_BINS_SCRIPT = REPO_ROOT / "scripts" / "install_local_bins.sh"
 

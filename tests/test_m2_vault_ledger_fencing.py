@@ -57,8 +57,11 @@ DIR_PROJECTS = "20 - 🚀 Projects"
 DIR_ARCHIVE = "90 - 📦 Archive"
 DIR_ATTACHMENTS = "99 - 📎 Attachments"
 
-MANAKIT_RELEASE_BIN = Path("/Users/masterbee/Codesktop/CoCo/ManaKit/target/release/manakit")
-CHECK_VAULT_PY = Path("/Users/masterbee/Codesktop/CoCo/kickoff/vault-reference/check_vault.py")
+COCO_ROOT = Path(__file__).resolve().parents[2]
+if COCO_ROOT.name == ".worktrees":
+    COCO_ROOT = COCO_ROOT.parent
+MANAKIT_RELEASE_BIN = COCO_ROOT / "ManaKit/target/release/manakit"
+CHECK_VAULT_PY = COCO_ROOT / "kickoff/vault-reference/check_vault.py"
 
 
 # ---------------------------------------------------------------------------
@@ -150,8 +153,8 @@ def _resolve_manakit_vault_bin() -> Path | None:
     candidates.extend(
         [
             MANAKIT_RELEASE_BIN,
-            Path("/Users/masterbee/Codesktop/CoCo/.worktrees/manakit-m2-dual-mode-vault/target/release/manakit"),
-            Path("/Users/masterbee/Codesktop/CoCo/.worktrees/manakit-m2-dual-mode-vault/target/debug/manakit"),
+            COCO_ROOT / ".worktrees/manakit-m2-dual-mode-vault/target/release/manakit",
+            COCO_ROOT / ".worktrees/manakit-m2-dual-mode-vault/target/debug/manakit",
         ]
     )
     for candidate in candidates:

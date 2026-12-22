@@ -273,19 +273,17 @@ def test_init_coco_home_enforces_0700_layout_and_lazy_private_vault(
             coco_home,
             coco_home / "credentials",
             coco_home / "workernel",
-            coco_home / "workernel" / "repos",
-            coco_home / "workernel" / "holdout-store",
-            coco_home / "workernel" / "restricted-evidence",
-            coco_home / "workernel" / "sealed",
-            coco_home / "workernel" / "git-indices",
-            coco_home / "workernel" / "boxes",
-            coco_home / "workernel" / "cleanroom",
         ]
         for d in required_dirs:
             assert d.is_dir() and not d.is_symlink(), f"Missing or symlinked dir: {d}"
             mode = stat.S_IMODE(d.stat().st_mode)
             assert mode == 0o700, f"Expected 0o700 on {d}, got {oct(mode)}"
 
+        assert not list((coco_home / "workernel").iterdir())
+        assert cfg["workspace_home"] == str(fake_home / "Documents/CoCo")
+        for key, leaf in (("vault_path", "Cloud"), ("local_private_vault_path", "Vault"),
+                          ("codesktop_dir", "Codesktop"), ("cleanroom_dir", "Cleanroom")):
+            assert cfg[key] == str(fake_home / "Documents/CoCo" / leaf)
         cfg_path = coco_home / "config.json"
         assert cfg_path.is_file()
         disk_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
@@ -305,6 +303,15 @@ def test_init_coco_home_enforces_0700_layout_and_lazy_private_vault(
         assert not (fake_home / "Documents" / "CoCo" / "Vault").exists()
         assert not (fake_home / "Vault-Local-Private").exists()
         assert not Path(disk_cfg["local_private_vault_path"]).expanduser().exists()
+        empty = coco_home / "workernel/holdout-store"
+        occupied = coco_home / "workernel/restricted-evidence"
+        empty.mkdir()
+        occupied.mkdir()
+        (occupied / "retained").write_text("evidence")
+        init_coco_home(coco_home=coco_home)
+        assert not empty.exists()
+        assert (occupied / "retained").read_text() == "evidence"
+
 
 
 def test_init_coco_home_custom_vault_override_stays_lazy(
@@ -523,8 +530,10 @@ def test_seatbelt_worker_and_host_fence_block_redteam_escapes(
         cred_secret = coco_home / "credentials" / "leader.token"
         cred_secret.write_text("TOP_SECRET_LEADER_TOKEN", encoding="utf-8")
         holdout_secret = coco_home / "workernel" / "holdout-store" / "test_oracle.py"
+        holdout_secret.parent.mkdir(mode=0o700)
         holdout_secret.write_text("assert 1 == 1 # HOLDOUT", encoding="utf-8")
         sealed_secret = coco_home / "workernel" / "sealed" / "other_sealed.txt"
+        sealed_secret.parent.mkdir(mode=0o700)
         sealed_secret.write_text("PRIVATE_SEALED_DATA", encoding="utf-8")
 
         # Two sibling worker boxes.

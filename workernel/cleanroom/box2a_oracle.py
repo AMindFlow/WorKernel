@@ -3,10 +3,9 @@
 import json
 import re
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from workernel.errors import WorKernelError
-from ._runtime import profile_for, run_sandbox, verify_artifact
+from ._runtime import cleanroom_run_dir, profile_for, run_sandbox, verify_artifact
 from .contract import validate_oracle_manifest
 from .feedback import build_sanitized_feedback
 
@@ -22,7 +21,7 @@ def _json_equal(actual, expected):
 
 
 def run_box2a_oracle(sut_root, artifact_sha256, oracle_root, contract, manifest=None, *, timeout_s=15.0,
-                      runner=None, attempt_id=None):
+                      runner=None, attempt_id=None, coco_home=None, workspace_home=None, cleanroom_dir=None):
     verify_artifact(sut_root, artifact_sha256)
     sut = Path(sut_root).resolve()
     oracle = Path(oracle_root).absolute()
@@ -44,8 +43,9 @@ def run_box2a_oracle(sut_root, artifact_sha256, oracle_root, contract, manifest=
         executable = (sut / entry["entrypoint"]).resolve()
         if not executable.is_relative_to(sut) or executable.is_relative_to(oracle.resolve()) or not executable.is_file():
             raise WorKernelError("ORACLE_SCHEMA_VIOLATION", "Entrypoint must be a file inside SUT")
-        with TemporaryDirectory(prefix="wk-box2a-") as td:
-            profile = profile_for([sut], td, oracle_root=oracle)
+        with cleanroom_run_dir("wk-box2a-", coco_home=coco_home, workspace_home=workspace_home, cleanroom_dir=cleanroom_dir) as td:
+            profile = profile_for([sut], td, oracle_root=oracle,
+                                  coco_home=coco_home, workspace_home=workspace_home, cleanroom_dir=cleanroom_dir)
             result = run_sandbox(profile, [executable], sut, td, timeout_s,
                                  entry.get("input", entry.get("request", {})),
                                  runner=runner, attempt_id=attempt_id)

@@ -1,18 +1,19 @@
 """Disposable auxiliary suite execution; never overrides the oracle gate."""
 
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from workernel.errors import WorKernelError
-from ._runtime import profile_for, run_sandbox, verify_artifact
+from ._runtime import cleanroom_run_dir, profile_for, run_sandbox, verify_artifact
 
 
-def run_box2b_suite(sut_root, artifact_sha256, suite_dir, argv, *, timeout_s=60.0, oracle_root=None):
+def run_box2b_suite(sut_root, artifact_sha256, suite_dir, argv, *, timeout_s=60.0, oracle_root=None,
+                   coco_home=None, workspace_home=None, cleanroom_dir=None):
     verify_artifact(sut_root, artifact_sha256)
     sut, suite = Path(sut_root).resolve(), Path(suite_dir).resolve()
-    with TemporaryDirectory(prefix="wk-box2b-") as td:
+    with cleanroom_run_dir("wk-box2b-", coco_home=coco_home, workspace_home=workspace_home, cleanroom_dir=cleanroom_dir) as td:
         # Default-deny reads exposes only OS/runtime, SUT, suite and private scratch.
-        profile = profile_for([sut, suite], td, oracle_root=oracle_root)
+        profile = profile_for([sut, suite], td, oracle_root=oracle_root,
+                              coco_home=coco_home, workspace_home=workspace_home, cleanroom_dir=cleanroom_dir)
         result = run_sandbox(profile, argv, suite, td, timeout_s, extra_env={"SUT_ROOT": str(sut)})
     verify_artifact(sut, artifact_sha256)
     return {"verdict": "PASS" if result["returncode"] == 0 and not result["timed_out"] else "FAIL",

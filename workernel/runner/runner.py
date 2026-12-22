@@ -16,6 +16,7 @@ import uuid
 import unicodedata
 
 from workernel.errors import WorKernelError
+from workernel.fence.home_layout import ensure_control_plane_subdir
 from workernel.kernel.clock import boot_session_uuid, continuous_time_ns, utc_now_ts
 from workernel.kernel.storage import RuntimeStore
 from . import coalition
@@ -241,8 +242,9 @@ class ZeroOrphanRunner:
                'coalition_id': None, 'boot_uuid': current_boot}
         bootstrapped = False
         try:
-            root = self.coco_home / 'workernel' / 'rooms' / exec_id
-            root.mkdir(parents=True, mode=0o700)
+            root = ensure_control_plane_subdir(self.coco_home, 'rooms') / exec_id
+            root.mkdir(mode=0o700)
+            ensure_control_plane_subdir(self.coco_home, f'rooms/{exec_id}')
             _publish(root / 'command.json', {'argv': argv, 'cwd': str(cwd), 'profile': profile,
                                              'deadline_cont_ns': deadline,
                                              'hard_deadline_utc': hard_deadline_utc,

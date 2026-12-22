@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 
 from workernel.cleanroom.proxy import AttemptLoopbackProxy
 from workernel.errors import WorKernelError
+from workernel.fence.home_layout import ensure_control_plane_subdir, control_plane_tmp_dir
 from workernel.fence.peer_auth import PrincipalAuthenticator
 from workernel.fence.projection import _open_directory, project_workspace, scan_tree_manifest
 from workernel.fence.seatbelt import render_worker_profile
@@ -103,8 +104,8 @@ def build_worker_argv(worker_spec, workspace_dir, *, box_dir=None):
 def materialize_attempt_box(coco_home, bare_repo, base_commit, attempt_id, track,
                             vault_root=None, project_slug=None, privacy_tier='cloud-ok',
                             cloud_vault_path=None):
-    box = Path(coco_home).resolve() / 'workernel/boxes' / _component(attempt_id)
-    workspace = project_workspace(bare_repo, base_commit, box, track)
+    box = ensure_control_plane_subdir(coco_home, 'boxes') / _component(attempt_id)
+    workspace = project_workspace(bare_repo, base_commit, box, track, coco_home=coco_home)
     for name in ('ipc', 'tmp'):
         directory = box / name
         directory.mkdir(mode=0o700)
@@ -264,7 +265,7 @@ def start_attempt_runtime(store, coco_home, attempt_id, *, start_broker=True,
         return row
     if _alive(row['broker_pid']) or _alive(row['proxy_pid']):
         raise WorKernelError('RUNTIME_ALREADY_RUNNING', 'Attempt runtime already running')
-    root = Path(coco_home).resolve() / 'workernel/runtime' / _component(attempt_id)
+    root = ensure_control_plane_subdir(coco_home, f'runtime/{_component(attempt_id)}')
     config_path, ready_path = root / 'runtime-config.json', root / 'ready.json'
     ready_path.unlink(missing_ok=True)
     _atomic_json(config_path, {'coco_home': str(Path(coco_home).resolve()),
@@ -273,7 +274,7 @@ def start_attempt_runtime(store, coco_home, attempt_id, *, start_broker=True,
                               'proxy_config': proxy_config, 'allowed_pids': list(allowed_pids),
                               'attempt_secret': attempt_secret or secrets.token_urlsafe(24),
                               'ready_file': str(ready_path)})
-    stderr = tempfile.TemporaryFile(mode='w+b')
+    stderr = tempfile.TemporaryFile(mode='w+b', dir=control_plane_tmp_dir(coco_home))
     process = None
     try:
         process = _spawn('--serve-runtime', config_path, stderr=stderr)
@@ -360,7 +361,7 @@ def _serve_runtime(config):
 
 def teardown_attempt_runtime(store, coco_home, attempt_id):
     row = _runtime(store, attempt_id)
-    root = Path(coco_home).resolve() / 'workernel/runtime' / _component(attempt_id)
+    root = Path(coco_home) / 'workernel/runtime' / _component(attempt_id)
     for pid in set((row['broker_pid'], row['proxy_pid'])) - {None}:
         _terminate(pid, root / 'runtime-config.json')
     if row['broker_sock']:
@@ -516,10 +517,11 @@ def start_managed_worker(store, coco_home, attempt_id, worker_spec, *, wait=Fals
     if (isinstance(worker_timeout_s, bool) or not isinstance(worker_timeout_s, (int, float))
             or not math.isfinite(worker_timeout_s) or worker_timeout_s <= 0):
         raise WorKernelError('INVALID_COMMAND', 'Invalid worker timeout')
+    runtime_root = ensure_control_plane_subdir(coco_home, f'runtime/{_component(attempt_id)}')
     proxy_allow_connect = False
     denied_loopback_ports = []
     if row.get('proxy_url'):
-        ready_path = Path(coco_home).resolve() / 'workernel/runtime' / _component(attempt_id) / 'ready.json'
+        ready_path = runtime_root / 'ready.json'
         if ready_path.is_file():
             ready_data = json.loads(ready_path.read_text(encoding='utf-8'))
             proxy_allow_connect = bool(ready_data.get('proxy_allow_connect', False))
@@ -544,7 +546,7 @@ def start_managed_worker(store, coco_home, attempt_id, worker_spec, *, wait=Fals
               'worker_timeout_s': worker_timeout_s}
     if wait:
         return _run_worker(store, config)
-    path = Path(coco_home).resolve() / 'workernel/runtime' / _component(attempt_id) / 'worker-config.json'
+    path = runtime_root / 'worker-config.json'
     try:
         _atomic_json(path, config)
         process = _spawn('--run-worker', path)

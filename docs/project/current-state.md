@@ -12,11 +12,13 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：`M0`–`M3.5.1` 全部完成（含真实 `codex` / `agy` 二进制在 Seatbelt + XNU Coalition + 白名单 `CONNECT` 代理箱内执行与收割闭环、`wave.dispatch` 端到端工位物化、`workernel approval.sign` 交互式 TTY 签发 CLI、`vault.propose` 受控提案、12 操作完整 MCP JSON Schema 与本机隔离 venv 入口安装，`docs/specs/spike/` 已清空）。
+- **当前阶段**：`M0`–`M3.5.2` 全部完成（含本地目录体系收敛与去硬编码整改、真实 `codex` / `agy` 二进制箱内执行闭环、`wave.dispatch` 端到端工位物化、`workernel approval.sign` 交互式 TTY 签发 CLI、`workernel cleanroom` 显式查看与清理、`vault.propose` 受控提案、12 操作完整 MCP JSON Schema 与本机隔离 venv 入口安装，`docs/specs/spike/` 已清空）。
 - **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经交叉审查后合入）。
 - **开源/源码可用协议**：`MIT + NO CLAUDE License (MITNC-1.0)`（`pyproject.toml` 已声明 `license = "LicenseRef-MITNC-1.0"`，零第三方运行期依赖）。
 
 ## 阶段焦点
+
+- **M3.5.2 目录治理基线**：内部控制面 `~/.agents/.coco` 仅初始化 `credentials/`、`workernel/` 与 `config.json`（移除 4 个悬空旧子目录预建并安全清理空目录，其余运行子目录按需 `0700` 创建）；用户可见工作区统一由 `workspace_home`（默认 `~/Documents/CoCo`）按需惰性派生 `Cloud`/`Vault`/`Codesktop`/`Cleanroom`；三箱与候选核验目录收敛至 `Cleanroom/` 并经 Darwin Seatbelt 严密隔离同级目录，内部 Git/Enclave 瞬态临时文件收敛至 `<COCO_HOME>/workernel/tmp/`。
 
 - 保持 `WorKernel` 与 `ManaKit` 双仓接口契约、`MITNC-1.0` 零 Claude 红线与 macOS 真机红测回归稳定。
 
