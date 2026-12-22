@@ -4,12 +4,19 @@ import base64
 import binascii
 import hashlib
 import json
+import os
+import stat
+import sys
 import subprocess
 import tempfile
 from pathlib import Path
 
 from workernel.errors import WorKernelError
 from workernel.probes import secure_enclave
+from workernel.vault.atomic_publish import (
+    _cleanup, _open_directory, _publish, _read_file, _reject_symlink, _temporary,
+)
+from workernel.vault.ledger import VaultLedger, _sha
 from workernel.vault.jcs import canonicalize_jcs
 
 _OPENSSL = "/usr/bin/openssl" if Path("/usr/bin/openssl").is_file() else "openssl"
@@ -146,3 +153,132 @@ def verify_approval_receipt(approval_obj, pubkey_pem_path, *, expected_candidate
         if expected is not None and unsigned[field] != expected:
             raise WorKernelError("APPROVAL_BINDING_MISMATCH", "Approval does not match the expected binding", {"field": field})
     return json.loads(canonical)
+
+
+def _verify_human_presence(reason):
+    """Compile the trusted bridge locally; only the TTY entry point calls this."""
+    source = Path(secure_enclave.__file__).with_name("enclave_bridge.swift")
+    try:
+        with tempfile.TemporaryDirectory(prefix="wk-human-auth-") as directory:
+            binary = Path(directory) / "enclave_bridge"
+            subprocess.run(["/usr/bin/swiftc", "-module-cache-path", str(Path(directory) / "modules"),
+                            str(source), "-o", str(binary)], check=True,
+                           capture_output=True, timeout=90)
+            result = subprocess.run([str(binary), "verify-human-presence", reason],
+                                    check=True, capture_output=True, timeout=180)
+            observation = json.loads(result.stdout)
+            if not isinstance(observation, dict) or observation.get("authenticated") is not True:
+                raise ValueError("Human presence not authenticated")
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        raise WorKernelError("HARDWARE_INTERACTION_REQUIRED", "Human presence authentication failed") from exc
+
+
+def _publish_key(path, content, mode, *, reuse=False):
+    """Publish complete key material exclusively, never follow target symlinks."""
+    fd = _open_directory(path.parent, create=True)
+    temporary = None
+    try:
+        if mode == 0o600:
+            os.fchmod(fd, 0o700)
+        _reject_symlink(fd, path.name)
+        temporary = _temporary(fd, content)
+        opened = os.open(temporary, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd)
+        try:
+            os.fchmod(opened, mode)
+            os.fsync(opened)
+        finally:
+            os.close(opened)
+        try:
+            _publish(fd, temporary, path.name)
+        except FileExistsError:
+            existing = _read_file(fd, path.name)
+            if not reuse and existing != content:
+                raise WorKernelError("VAULT_IMMUTABLE_CONFLICT", "Public key destination already differs")
+        opened = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+        try:
+            info = os.fstat(opened)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise WorKernelError("SYMLINK_NOT_ALLOWED", "Key files must not have hard links")
+            os.fchmod(opened, mode)
+            with os.fdopen(os.dup(opened), "rb") as stream:
+                result = stream.read()
+        finally:
+            os.close(opened)
+        os.fsync(fd)
+        return result
+    finally:
+        if temporary is not None:
+            _cleanup(fd, temporary)
+        os.close(fd)
+
+
+def sign_and_publish_human_approval(*, vault_root, project_slug, candidate_oid,
+                                    public_evidence_sha256, coco_home=None,
+                                    action="approve_candidate", privacy_tier="cloud-ok",
+                                    cloud_vault_path=None, export_pubkey_path=None,
+                                    allow_non_tty_test_signer=False,
+                                    reason="Approve WorKernel candidate",
+                                    restricted_evidence_sha256=None, extra_fields=None):
+    if allow_non_tty_test_signer is not True:
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise WorKernelError("INTERACTIVE_TTY_REQUIRED", "approval.sign requires an interactive TTY")
+        _verify_human_presence(reason)
+    ledger = VaultLedger(vault_root, project_slug, privacy_tier=privacy_tier,
+                         cloud_vault_path=cloud_vault_path)
+    _sha(public_evidence_sha256)
+    evidence_path = ledger.ledger_root / "evidence" / f"EV-pub-{public_evidence_sha256}.json"
+    try:
+        fd = _open_directory(evidence_path.parent)
+        try:
+            evidence_bytes = _read_file(fd, evidence_path.name)
+        finally:
+            os.close(fd)
+    except FileNotFoundError as exc:
+        raise WorKernelError("MISSING_PUBLIC_EVIDENCE", "Expected public evidence is missing") from exc
+    if hashlib.sha256(evidence_bytes).hexdigest() != public_evidence_sha256:
+        raise WorKernelError("CORRUPT_HASH_MISMATCH", "Public evidence hash differs")
+    try:
+        evidence = json.loads(evidence_bytes)
+    except (ValueError, UnicodeError) as exc:
+        raise WorKernelError("CORRUPT_HASH_MISMATCH", "Invalid public evidence JSON") from exc
+    if (not isinstance(evidence, dict) or evidence.get("project_slug") != project_slug
+            or evidence.get("candidate_oid") != candidate_oid):
+        raise WorKernelError("APPROVAL_BINDING_MISMATCH", "Public evidence bindings differ")
+    if not isinstance(action, str) or not action:
+        raise WorKernelError("APPROVAL_BINDING_MISMATCH", "Approval action is required")
+    home = Path(coco_home or os.environ.get("COCO_HOME", str(Path.home() / ".agents" / ".coco"))).expanduser()
+    credentials = home / "credentials"
+    with LocalSoftwareTestSigner() as signer:
+        if allow_non_tty_test_signer is not True:
+            private = _publish_key(credentials / "human_approver.key.pem",
+                                   signer._private_key.read_bytes(), 0o600, reuse=True)
+            signer._private_key.write_bytes(private)
+            _openssl("pkey", "-in", signer._private_key, "-pubout", "-out", signer.pubkey_pem_path)
+            signer.signer_tier = "macos_la_local_key"
+        public = signer.pubkey_pem_path.read_bytes()
+        pubkey = (credentials / "human_approver_pubkey.pem" if signer.signer_tier == "macos_la_local_key"
+                  else credentials / ("test_approver_" + hashlib.sha256(public).hexdigest() + ".pem"))
+        _publish_key(pubkey, public, 0o644)
+        if export_pubkey_path is not None:
+            pubkey = Path(export_pubkey_path).expanduser()
+            _publish_key(pubkey, public, 0o644)
+        receipt = sign_approval_receipt(
+            signer, action=action, project_slug=project_slug, candidate_oid=candidate_oid,
+            public_evidence_sha256=public_evidence_sha256,
+            restricted_evidence_sha256=restricted_evidence_sha256, extra_fields=extra_fields)
+        verify_approval_receipt(receipt, pubkey, expected_candidate_oid=candidate_oid,
+                                expected_public_evidence_sha256=public_evidence_sha256,
+                                expected_action=action)
+        approval_path = ledger.publish_approval(receipt)
+        fd = _open_directory(approval_path.parent)
+        try:
+            published = json.loads(_read_file(fd, approval_path.name))
+        finally:
+            os.close(fd)
+        verify_approval_receipt(published, pubkey, expected_candidate_oid=candidate_oid,
+                                expected_public_evidence_sha256=public_evidence_sha256,
+                                expected_action=action)
+    return {"approval_path": str(approval_path), "pubkey_pem_path": str(pubkey),
+            "signer_tier": receipt["signer_tier"], "candidate_oid": candidate_oid,
+            "public_evidence_sha256": public_evidence_sha256, "project_slug": project_slug,
+            "action": action, "approval": published}

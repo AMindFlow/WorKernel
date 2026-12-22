@@ -1,9 +1,11 @@
 import argparse
 import json
+import subprocess
 from pathlib import Path
 
 from workernel import __version__
 from workernel.errors import WorKernelError
+from workernel.fence.enclave import sign_and_publish_human_approval
 from workernel.interfaces.service import CANONICAL_OPERATIONS, WorKernelService, error_envelope
 
 
@@ -20,13 +22,19 @@ def main(argv=None):
     doctor.add_argument("--json", action="store_true", help="emit structured JSON")
     doctor.add_argument("--full-probes", action="store_true", help="include launchd and disk-image probes")
     doctor.add_argument("--check-mount", action="append", default=[], metavar="PATH", help="inspect mount metadata read-only")
-    for operation in CANONICAL_OPERATIONS[1:]:
+    for operation in (*CANONICAL_OPERATIONS[1:], "approval.sign"):
         command = subcommands.add_parser(operation)
         command.add_argument("--coco-home", metavar="PATH")
         payload = command.add_mutually_exclusive_group()
         payload.add_argument("--payload", metavar="JSON")
         payload.add_argument("--payload-file", metavar="PATH")
         command.add_argument("--json", action="store_true", help="emit structured JSON")
+        if operation == "approval.sign":
+            for flag in ("vault-root", "project-slug", "candidate-oid", "public-evidence-sha256",
+                         "action", "privacy-tier", "cloud-vault-path", "reason"):
+                command.add_argument("--" + flag)
+            command.add_argument("--export-pubkey", dest="export_pubkey_path")
+            command.add_argument("--allow-non-tty-test-signer", action="store_true", default=None)
     args = parser.parse_args(argv)
     service = WorKernelService(getattr(args, "coco_home", None))
     if args.command != "doctor":
@@ -38,7 +46,31 @@ def main(argv=None):
             envelope = error_envelope(args.command, WorKernelError(
                 "INVALID_PAYLOAD", "Payload must be readable UTF-8 JSON"))
         else:
-            envelope = service.call(args.command, payload)
+            if args.command == "approval.sign":
+                try:
+                    if not isinstance(payload, dict):
+                        raise WorKernelError("INVALID_PAYLOAD", "Operation payload must be a JSON object")
+                    for key in ("vault_root", "project_slug", "candidate_oid", "public_evidence_sha256",
+                                "action", "privacy_tier", "cloud_vault_path", "reason",
+                                "export_pubkey_path", "allow_non_tty_test_signer"):
+                        value = getattr(args, key)
+                        if value is not None:
+                            payload[key] = value
+                    if args.coco_home is not None or "coco_home" not in payload:
+                        payload["coco_home"] = str(service.coco_home)
+                    result = sign_and_publish_human_approval(**payload)
+                    envelope = {"ok": True, "operation": args.command, "result": result}
+                except WorKernelError as exc:
+                    envelope = error_envelope(args.command, exc)
+                except (TypeError, ValueError, KeyError, AttributeError) as exc:
+                    envelope = error_envelope(args.command, WorKernelError(
+                        "INVALID_PAYLOAD", "Invalid signing arguments"))
+                except (OSError, subprocess.SubprocessError) as exc:
+                    envelope = error_envelope(args.command, WorKernelError(
+                        "OPERATION_FAILED", "Approval signing could not complete",
+                        {"error_type": type(exc).__name__}))
+            else:
+                envelope = service.call(args.command, payload)
         print(json.dumps(envelope, ensure_ascii=False, allow_nan=False, indent=2))
         return 0 if envelope["ok"] else 1
     envelope = service.call("doctor", {"full_probes": args.full_probes, "check_mount": args.check_mount})

@@ -17,6 +17,7 @@ from .state_machine import KernelStateMachine
 from .storage import RuntimeStore
 
 _MAX_REQUEST = 1024 * 1024
+_UNIX_PATH_LOCK = threading.Lock()
 
 
 class WorkernelDaemon:
@@ -49,7 +50,17 @@ class WorkernelDaemon:
         staged = ipc / (uuid.uuid4().hex[:12] + '.sock')
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
-            listener.bind(str(staged))
+            staged_str = str(staged)
+            if len(staged_str.encode('utf-8')) >= 100:
+                with _UNIX_PATH_LOCK:
+                    old_cwd = os.getcwd()
+                    try:
+                        os.chdir(ipc)
+                        listener.bind(staged.name)
+                    finally:
+                        os.chdir(old_cwd)
+            else:
+                listener.bind(staged_str)
             os.chmod(staged, 0o600)
             listener.listen(16)
             listener.settimeout(.2)

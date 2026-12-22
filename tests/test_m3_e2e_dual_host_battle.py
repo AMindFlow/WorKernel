@@ -491,9 +491,10 @@ def _run_phase1_bootstrap_and_attach(
         )
         assert p_install.returncode == 0, f"manakit adapter install failed:\n{p_install.stdout}\n{p_install.stderr}"
         assert (repo_dir / ".codex" / "hooks.json").is_file()
-        assert (repo_dir / ".codex" / "coco-workernel.toml").is_file()
-        assert (repo_dir / ".agents" / "hooks.json").is_file()
-        assert (repo_dir / ".agents" / "mcp_config.json").is_file()
+        assert (repo_dir / ".codex" / "config.toml").is_file()
+        assert (repo_dir / ".agents" / "plugins" / "coco-workernel" / "plugin.json").is_file()
+        assert (repo_dir / ".agents" / "plugins" / "coco-workernel" / "hooks.json").is_file()
+        assert (repo_dir / ".agents" / "plugins" / "coco-workernel" / "mcp_config.json").is_file()
 
         # 1e. manakit adapter doctor --json
         p_adoc = _run_cmd(

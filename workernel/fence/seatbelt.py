@@ -44,7 +44,7 @@ def render_host_fence_profile(coco_home, repo_root, allowed_sockets=()) -> str:
     return "\n".join(rules) + "\n"
 
 
-def render_worker_profile(coco_home, box_dir, repo_root=None, read_only=False) -> str:
+def render_worker_profile(coco_home, box_dir, repo_root=None, read_only=False, proxy_port=None) -> str:
     box = Path(box_dir)
     rules = _base(coco_home, repo_root)
     rules.append("(deny file-write*)")
@@ -55,6 +55,8 @@ def render_worker_profile(coco_home, box_dir, repo_root=None, read_only=False) -
     # Last rule wins over the writable workspace allowance.
     rules.append("(deny file-write-create (vnode-type SYMLINK))")
     rules.extend(_socket_rules(box / "ipc/broker.sock"))
+    if isinstance(proxy_port, int) and not isinstance(proxy_port, bool) and 1 <= proxy_port <= 65535:
+        rules.append(f'(allow network-outbound (remote ip "localhost:{proxy_port}"))')
     rules.extend(_private_read_denials())
     return "\n".join(rules) + "\n"
 

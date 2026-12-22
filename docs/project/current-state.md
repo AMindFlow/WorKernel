@@ -12,7 +12,7 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：`M0`–`M3` 全部完成（平台探针、最小物理闭环、三箱洁净室裁判、硬件/P-256 审批、双模 Vault 账本与 `workernel` CLI / `workernel-mcp` 1:1 对等接口均已落地并晋升 `official/`，`docs/specs/spike/` 已清空）。
+- **当前阶段**：`M0`–`M3.5` 全部完成（含 `wave.dispatch` 端到端工位物化 / Broker / Proxy / `hook-state.json` / 受管 Worker、`workernel approval.sign` 交互式 TTY 签发 CLI、`vault.propose` 受控提案、12 操作完整 MCP JSON Schema 与本机隔离 venv 入口安装，`docs/specs/spike/` 已清空）。
 - **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经交叉审查后合入）。
 - **开源/源码可用协议**：`MIT + NO CLAUDE License (MITNC-1.0)`（`pyproject.toml` 已声明 `license = "LicenseRef-MITNC-1.0"`，零第三方运行期依赖）。
 
