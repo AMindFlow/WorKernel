@@ -584,8 +584,10 @@ _PROXY = _object("Per-attempt authenticated loopback proxy policy.", {
     "allowed_methods": _strings("Allowed HTTP request methods."),
     "allowed_path_prefixes": _nullable(_strings("Allowed upstream URL path prefixes.")),
     "allowed_models": _nullable(_strings("Allowed upstream model identifiers.")),
-    "max_requests": _nullable(_field("integer", "Maximum forwarded requests.", minimum=0)),
+    "max_requests": _nullable(_field("integer", "Maximum forwarded requests (or CONNECT tunnel establishments when allow_connect is true).", minimum=0)),
     "degraded_mode": _field("boolean", "Report degraded credential exposure."),
+    "allow_connect": _field("boolean", "Allow authenticated HTTPS CONNECT tunnels to allowlisted hosts on port 443 (incompatible with allowed_models/allowed_path_prefixes); default false."),
+    "inherit_upstream_proxy": _field("boolean", "Inherit a local HTTP upstream proxy from host proxy environment variables for CONNECT; default true."),
 }, required=["allowed_hosts"])
 _PUBLIC_SCHEMA = _object("Declarative public input JSON Schema.", {
     "type": {"description": "Declared JSON value type or union of types.", "anyOf": [
