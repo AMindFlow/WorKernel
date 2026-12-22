@@ -229,7 +229,7 @@ def _socket_ready(path):
 
 
 def start_attempt_runtime(store, coco_home, attempt_id, *, start_broker=True,
-                          proxy_config=None, attempt_secret=None, allowed_pids=(), timeout_s=10.0):
+                          proxy_config=None, attempt_secret=None, allowed_pids=(), timeout_s=30.0):
     """Start broker/proxy, persist ownership, and wait for authenticated-service readiness.
 
     Broker authorization remains deny-by-default. Callers supplying credentials must

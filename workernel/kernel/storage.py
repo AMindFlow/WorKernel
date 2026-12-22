@@ -117,7 +117,7 @@ class RuntimeStore:
         self.conn = sqlite3.connect(self.db_path, isolation_level=None, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         try:
-            self.conn.execute("PRAGMA busy_timeout=5000")
+            self.conn.execute("PRAGMA busy_timeout=15000")
             mode = self.conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
             if mode.lower() != "wal":
                 raise RuntimeError("RuntimeStore requires SQLite WAL")
