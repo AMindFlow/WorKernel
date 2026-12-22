@@ -11,22 +11,20 @@ read_when:
 
 ## 基线信息
 
-- **当前分支**：`main`（随 M3 PR 合入生效）
-- **当前阶段**：`M0`–`M3` 全部完成
-- **关联立项规格**：[coco_workernel_design_v2.2.1.md](../requirements/sources/coco_workernel_design_v2.2.1.md)
-- **Checkpoint 来源**：手工提炼（M3 结项收口，2026-12-22）
+- **当前分支**：`main`（随 M3.5 PR 合入生效）
+- **当前阶段**：`M0`–`M3.5` 全部完成
+- **关联立项规格**：[coco_workernel_design_v2.2.2.md](../requirements/sources/coco_workernel_design_v2.2.2.md)
+- **Checkpoint 来源**：手工提炼（M3.5 人类首次试用收口，2026-12-22）
 
 ## 即时接手
 
-- **已完成进展（`M0`–`M3` 全部闭环）**：
-  - `M0`：实测 macOS 27.2 四项底层探针并冻结准入矩阵 [platform-admission-matrix.md](../specs/official/platform-admission-matrix.md)。
-  - `M1`：交付常驻控制面围栏、私有裸仓、`LOCAL_PEERPID` 鉴权、`SEALING` 双读收获、SQLite `WAL` 状态机、`CLOCK_CONTINUOUS_TIME` 租约与零残留 XNU Coalition Runner。
-  - `M2`：交付 `Box-1/2A/2B` 三箱洁净室裁判、闭域四元组脱敏反馈、非交互 Fail-Closed `MacOSHardwareHumanSigner` 与 ECDSA P-256 JCS `AP-*.json` 验签、`renameatx_np(RENAME_EXCL)` 原子 Vault 账本、`CURRENT.md` 单向投影、`RemoteLeaseFencer` `lease_epoch` 自锁与 `UNKNOWN` 对账。
-  - `M3`：交付 `workernel/interfaces/{service,cli,mcp_server}.py`（9 核心操作 CLI <-> MCP stdio 1:1 对等，支持 NDJSON 与 `Content-Length` 帧），并与 `ManaKit` 跑通隔离 `/tmp` 双宿主（`Codex` + `AGY`）五阶段端到端崩溃接续实战；晋升 [cli-mcp-and-doctor.md](../specs/official/cli-mcp-and-doctor.md) 至 `official/`（`docs/specs/spike/` 已清空）。
+- **已完成进展（`M0`–`M3.5` 全部闭环）**：
+  - `M0`–`M3`：平台探针、控制面围栏、私有裸库、三轨工作箱、`LOCAL_PEERPID` 鉴权、`SEALING` 双读收获、零残留 XNU Coalition Runner、三箱洁净室裁判、双模 Vault 账本、远端 Git 租约与 CLI/MCP 1:1 对等。
+  - `M3.5`：打通 `wave.dispatch` 自动工位物化 / `.coco-context/` / `WorkernelDaemon` / `AttemptLoopbackProxy` / `hook-state.json` / 受管 Worker 执行与 `wave.status`/`wave.wait`；补齐 CLI 专属交互式 TTY `workernel approval.sign`；落地 `vault.propose` 受控知识提案、全 12 工具完整 MCP JSON Schema 与 `scripts/install_local_bins.sh` 本机隔离安装；晋升 [wave-runtime-orchestration.md](../specs/official/wave-runtime-orchestration.md)、[human-interactive-approval.md](../specs/official/human-interactive-approval.md) 与 [vault-propose-and-mcp-schemas.md](../specs/official/vault-propose-and-mcp-schemas.md) 至 `official/`（`docs/specs/spike/` 已清空）。
 - **待按需读取路径**：
-  - [cli-mcp-and-doctor.md](../specs/official/cli-mcp-and-doctor.md)
-  - [cleanroom-referee.md](../specs/official/cleanroom-referee.md)
-  - [vault-ledger-and-approvals.md](../specs/official/vault-ledger-and-approvals.md)
+  - [wave-runtime-orchestration.md](../specs/official/wave-runtime-orchestration.md)
+  - [human-interactive-approval.md](../specs/official/human-interactive-approval.md)
+  - [vault-propose-and-mcp-schemas.md](../specs/official/vault-propose-and-mcp-schemas.md)
 - **验证入口**：
   - `pytest`、`managit check`、`manakit check`
 

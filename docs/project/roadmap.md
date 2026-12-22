@@ -23,14 +23,15 @@ read_when:
 | `M1` | **最小物理闭环（Kernel + 1c Fence + Runner）**：落地 `~/.agents/.coco/workernel/`（`0700`）、私有裸库与三轨 `git worktree`、`LOCAL_PEERPID` Socket 鉴权、`SEALING` 双读快照收获、SQLite 状态机、`CLOCK_CONTINUOUS_TIME` 租约与零残留 Runner。 | 恶意测试进程尝试跨工位读写、Symlink 逃逸、伪造 Socket 身份、直写 `.git`、`SEALING` 期间并发改文件均 100% 被拦截；`kill -9` 后孤儿进程残留为 `0` 且活跃 Worker 平滑续租。 | [fence-and-leases.md](../specs/official/fence-and-leases.md)、[subagent-modes.md](../specs/official/subagent-modes.md)、[kernel-and-runner.md](../specs/official/kernel-and-runner.md) | 已完成 |
 | `M2` | **三箱洁净室裁判 + 硬件签名审批 + 双云 Vault 账本**：落地 `Box-1/2A/2B` 三箱验证流水线、四元组有界脱敏反馈、Secure Enclave 硬件签名审批单、`_workernel/` JCS 账本写入器、`CURRENT.md` 派生器与 `LOCAL_ONLY` 隐私分流。 | 故意针对公开测试硬编码作弊的候选在 `Box-2A` 私有 Oracle 下 100% 败露且不泄露私有断言；篡改 `AP-*.json` 验签失败；双端并发写触发冲突零静默覆盖；`UNKNOWN` 未对账前重试 100% 拒止。 | [cleanroom-referee.md](../specs/official/cleanroom-referee.md)、[vault-ledger-and-approvals.md](../specs/official/vault-ledger-and-approvals.md) | 已完成 |
 | `M3` | **双宿主联调（Codex + AGY）与端到端实战验收**：联调 `ManaKit` 宿主适配包，打通 `native_tamed` / `workernel_managed` / `native_trusted` 三模式切换、Track-A 回执净化自动升档、`workernel doctor` 自检与完整并行交付实战。 | 在真实样例项目上分别用 `Codex` 与 `AGY` 跑通三轨并行开发 -> 三箱裁判返工 -> 硬件签名审批 -> 模拟断电跨会话凭 Vault `CURRENT.md` 零隐式上下文接续结单。 | [cli-mcp-and-doctor.md](../specs/official/cli-mcp-and-doctor.md) | 已完成 |
+| `M3.5` | **人类首次试用收口与双速知识同步**：打通 `wave.dispatch` 自动工位物化 / `.coco-context/` / `WorkernelDaemon` / `AttemptLoopbackProxy` / `hook-state.json` / 受管无头 Worker 与 `wave.status`/`wave.wait`；新增人类交互 TTY `workernel approval.sign`（物理排除于 MCP）；落地 `vault.propose` 受控知识提案、全 12 工具完整 MCP JSON Schema 与本机隔离 venv 入口安装。 | `pytest` 226/226 全绿；`wave.dispatch` -> 受管 Worker -> `wave.wait` -> `attempt.seal` 零手工拼装闭环；`approval.sign` 非 TTY 拒止且 MCP 不可达；`vault.propose` 防泄密与 `LOCAL_ONLY` 阻断；`TOOL_DEFINITIONS` 零空 `{}` 属性。 | [wave-runtime-orchestration.md](../specs/official/wave-runtime-orchestration.md)、[human-interactive-approval.md](../specs/official/human-interactive-approval.md)、[vault-propose-and-mcp-schemas.md](../specs/official/vault-propose-and-mcp-schemas.md) | 已完成 |
 
 ## 当前聚焦阶段
 
-- **当前状态**：`M0`–`M3` 路线图全部里程碑已完成（平台探针、最小物理闭环、三箱洁净室裁判 + 审批与双模 Vault 账本、`workernel` CLI / `workernel-mcp` 1:1 对等及隔离样例项目双宿主崩溃接续实战全部闭环）。
+- **当前状态**：`M0`–`M3.5` 路线图全部里程碑已完成（具备完整人类首次开箱试用闭环）。
 - **已闭环交付**：
-  1. 共享确定性服务层 `WorKernelService` 驱动 `workernel` CLI 与 `workernel-mcp` stdio JSON-RPC（支持 NDJSON 与 `Content-Length` 帧）9 个核心操作 1:1 对等。
-  2. 联调 `ManaKit` 完成 `Codex` + `AGY` 双宿主钩子红测、三轨并行 -> `Box-2A` 作弊识破与四元组脱敏返工 -> P-256 双仓交叉验签 -> `SIGKILL` 崩溃零残留凭远端 Git 租约与 Vault `CP-*.json` 零隐式上下文接续。
-- **阶段同步**：[当前状态](current-state.md)、[需求总览](../requirements/overview.md) 与 [交接文档](../.agent/handoff.md) 已同步至 `M3` 结项基线。
+  1. 共享服务层 `WorKernelService` 驱动 12 个标准操作 CLI <-> MCP 完整 JSON Schema 1:1 对等，涵盖 `wave.dispatch`/`wave.status`/`wave.wait` 端到端工位物化与受管 Worker 编排及 `vault.propose` 受控提案投递。
+  2. CLI 专属交互式 TTY `workernel approval.sign`（Swift `LAContext` 真机验证 + 受保护本地审批键 + 双仓 P-256 交叉验签），与本机隔离 venv 一键入口安装 `scripts/install_local_bins.sh`。
+- **阶段同步**：[当前状态](current-state.md)、[需求总览](../requirements/overview.md) 与 [交接文档](../.agent/handoff.md) 已同步至 `M3.5` 结项基线。
 
 ## 未决规划决策
 

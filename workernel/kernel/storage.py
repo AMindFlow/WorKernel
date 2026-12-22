@@ -38,6 +38,30 @@ CREATE TABLE IF NOT EXISTS attempts (
     hard_deadline_utc REAL,
     FOREIGN KEY (wave_id, task_id) REFERENCES tasks(wave_id, task_id)
 );
+CREATE TABLE IF NOT EXISTS attempt_runtime (
+    attempt_id TEXT PRIMARY KEY REFERENCES attempts(attempt_id),
+    wave_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    track TEXT NOT NULL,
+    session_id TEXT,
+    base_commit TEXT,
+    box_dir TEXT,
+    workspace_dir TEXT,
+    owned_paths_json TEXT,
+    coco_context_manifest_json TEXT,
+    broker_sock TEXT,
+    broker_pid INTEGER,
+    proxy_url TEXT,
+    proxy_pid INTEGER,
+    proxy_token TEXT,
+    worker_status TEXT NOT NULL DEFAULT 'idle',
+    worker_exit_code INTEGER,
+    worker_pid INTEGER,
+    worker_result_json TEXT,
+    hook_state_file TEXT,
+    sealed_commit_oid TEXT,
+    materialized INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS attempt_executions (
     exec_id TEXT PRIMARY KEY,
     attempt_id TEXT NOT NULL REFERENCES attempts(attempt_id),

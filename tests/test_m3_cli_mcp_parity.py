@@ -58,11 +58,14 @@ CANONICAL_OPERATIONS: tuple[str, ...] = (
     "project.init",
     "contract.freeze",
     "wave.dispatch",
+    "wave.status",
+    "wave.wait",
     "attempt.seal",
     "candidate.verify",
     "approval.verify",
     "checkpoint.sync",
     "recovery.resume",
+    "vault.propose",
 )
 
 CLOSED_FEEDBACK_KEYS = frozenset(
@@ -634,7 +637,7 @@ def test_mcp_tools_list_exact_9_canonical_ops_and_cli_help_parity(tmp_path: Path
         names = [tool["name"] for tool in tools]
         assert len(names) == len(set(names)), f"Duplicate MCP tools found: {names}"
         assert set(names) == set(CANONICAL_OPERATIONS), (
-            f"MCP tools/list must match the exact 9 canonical operations.\n"
+            f"MCP tools/list must match the exact 12 canonical operations.\n"
             f"Expected: {sorted(CANONICAL_OPERATIONS)}\n"
             f"Actual:   {sorted(names)}"
         )

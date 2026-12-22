@@ -153,6 +153,39 @@ func probeLocalAuthenticationUnattended() -> [String: Any] {
     ]
 }
 
+func verifyHumanPresence(reason: String) throws -> Bool {
+    let context = LAContext()
+    context.interactionNotAllowed = false
+    context.touchIDAuthenticationAllowableReuseDuration = 0
+    defer { context.invalidate() }
+    let semaphore = DispatchSemaphore(value: 0)
+    var authenticated = false
+    var details: [String: Any] = [:]
+    context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, error in
+        authenticated = success
+        if let error = error as NSError? {
+            details = ["domain": error.domain, "code": error.code]
+        }
+        semaphore.signal()
+    }
+    semaphore.wait()
+    var output: [String: Any] = ["authenticated": authenticated,
+        "policy": "deviceOwnerAuthentication", "reuse_duration_seconds": 0]
+    if !authenticated { output["error"] = details }
+    let json = try JSONSerialization.data(withJSONObject: output, options: [.sortedKeys])
+    print(String(decoding: json, as: UTF8.self))
+    return authenticated
+}
+
+if CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "verify-human-presence" {
+    do {
+        exit(try verifyHumanPresence(reason: CommandLine.arguments[2]) ? 0 : 1)
+    } catch {
+        print("{\"authenticated\":false,\"error\":\"serialization_failed\"}")
+        exit(1)
+    }
+}
+
 if CommandLine.arguments.dropFirst() != ["probe-enclave"] {
     fputs("usage: enclave_bridge probe-enclave\n", stderr)
     exit(2)

@@ -46,9 +46,12 @@ def _room_main(root):
     argv = config['argv']
     if config['profile'] is not None:
         argv = ['/usr/bin/sandbox-exec', '-p', config['profile'], *argv]
+    child_env = None
+    if isinstance(config.get('env_overrides'), dict) and config['env_overrides']:
+        child_env = {**os.environ, **{str(k): str(v) for k, v in config['env_overrides'].items()}}
     with (root / 'stdout').open('wb') as stdout, (root / 'stderr').open('wb') as stderr:
         child = subprocess.Popen(argv, cwd=config['cwd'], stdout=stdout, stderr=stderr,
-                                 start_new_session=True)
+                                 env=child_env, start_new_session=True)
         _publish(root / 'child.json', {'pid': child.pid})
         timed_out = False
         while child.poll() is None:
@@ -183,7 +186,7 @@ class ZeroOrphanRunner:
         with self._lock:
             return self._reap_all(self._rows())
 
-    def run_in_room(self, attempt_id, argv, cwd, *, profile=None, timeout_s=15.0):
+    def run_in_room(self, attempt_id, argv, cwd, *, profile=None, timeout_s=15.0, env_overrides=None):
         if (not isinstance(attempt_id, str) or not attempt_id
                 or any(c == '/' or c.isspace() or unicodedata.category(c) == 'Cc' for c in attempt_id)):
             raise WorKernelError('INVALID_COMMAND', 'Invalid attempt identifier')
@@ -191,13 +194,16 @@ class ZeroOrphanRunner:
                 or any(not isinstance(arg, str) or '\0' in arg for arg in argv)
                 or not isinstance(timeout_s, (int, float))
                 or isinstance(timeout_s, bool) or not math.isfinite(timeout_s) or timeout_s <= 0
-                or (profile is not None and not isinstance(profile, str))):
+                or (profile is not None and not isinstance(profile, str))
+                or (env_overrides is not None and (not isinstance(env_overrides, dict)
+                    or any(not isinstance(k, str) or not isinstance(v, str) or '\0' in k or '\0' in v
+                           for k, v in env_overrides.items())))):
             raise WorKernelError('INVALID_COMMAND', 'Invalid command or timeout')
         cwd = Path(cwd).resolve(strict=True)
         with self._lock:
-            return self._run(attempt_id, list(argv), cwd, profile, timeout_s)
+            return self._run(attempt_id, list(argv), cwd, profile, timeout_s, env_overrides)
 
-    def _run(self, attempt_id, argv, cwd, profile, timeout_s):
+    def _run(self, attempt_id, argv, cwd, profile, timeout_s, env_overrides=None):
         exec_id = uuid.uuid4().hex
         current_boot = boot_session_uuid()
         boot = current_boot.replace('-', '')[:8]
@@ -239,7 +245,8 @@ class ZeroOrphanRunner:
             root.mkdir(parents=True, mode=0o700)
             _publish(root / 'command.json', {'argv': argv, 'cwd': str(cwd), 'profile': profile,
                                              'deadline_cont_ns': deadline,
-                                             'hard_deadline_utc': hard_deadline_utc})
+                                             'hard_deadline_utc': hard_deadline_utc,
+                                             'env_overrides': env_overrides})
             source = str(Path(__file__).resolve().parents[2])
             code = (f'import sys; sys.path.insert(0, {source!r}); '
                     f'from workernel.runner.runner import _room_main; _room_main({str(root)!r})')
