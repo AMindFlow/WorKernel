@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 from workernel import __version__
+from workernel.fence.home_layout import resolve_workspace_paths
 
 from ._common import DARWIN, command, observation
 from .host_hooks import probe_host_hooks
@@ -47,8 +48,9 @@ def probe_continuous_clock():
                        monotonic=after > before, system_sleep_tested=False)
 
 
-def probe_lazy_vault():
-    paths = [Path.home() / "Documents/CoCo/Vault", Path.home() / "Vault-Local-Private"]
+def probe_lazy_vault(*, coco_home=None, workspace_home=None):
+    ws = resolve_workspace_paths(coco_home=coco_home, workspace_home=workspace_home)
+    paths = [ws["local_private_vault_path"], Path.home() / "Vault-Local-Private"]
     reports = []
     for path in paths:
         try:
@@ -60,7 +62,7 @@ def probe_lazy_vault():
         else:
             reports.append({"path": str(path), "exists": True})
     return observation("pass" if all(item["exists"] is False for item in reports) else "measured",
-                       local_private_vault_path=str(paths[0]), paths=reports,
+                       local_private_vault_path=str(paths[0]), workspace_home=str(ws["workspace_home"]), paths=reports,
                        neither_precreated=all(item["exists"] is False for item in reports))
 
 
@@ -72,14 +74,17 @@ def _run(probe):
         return observation("fail", error=str(exc), error_type=type(exc).__name__)
 
 
-def run_doctor(*, full_probes=False, check_mount=()):
+def run_doctor(*, full_probes=False, check_mount=(), coco_home=None, workspace_home=None):
+    ws = resolve_workspace_paths(coco_home=coco_home, workspace_home=workspace_home)
     boot = command(["/usr/sbin/sysctl", "-n", "kern.bootsessionuuid"]) if DARWIN else {"exit_code": None}
     metadata = {"workernel_version": __version__, "macos_version": platform.mac_ver()[0],
                 "platform": sys.platform, "python_version": platform.python_version(),
                 "kern.bootsessionuuid": boot.get("stdout") if boot["exit_code"] == 0 else None,
                 "boot_uuid_command": boot, "continuous_clock": _run(probe_continuous_clock),
-                "lazy_local_private_vault": probe_lazy_vault()}
-    paths = [Path.home() / "Services/Google Drive/Mirrors", Path.home() / "Library/CloudStorage", *check_mount]
+                "lazy_local_private_vault": probe_lazy_vault(coco_home=coco_home, workspace_home=workspace_home)}
+    paths = [ws["vault_path"]] if ws["vault_path"].exists() else []
+    paths = list(dict.fromkeys(Path(path).expanduser().absolute() for path in
+                              [*paths, Path.home() / "Library/CloudStorage", *check_mount]))
     return {"schema_version": 1, "platform": metadata, "full_probes": full_probes,
             "probes": {
                 "seatbelt_and_coalition": {"nesting": _run(probe_seatbelt_nesting),

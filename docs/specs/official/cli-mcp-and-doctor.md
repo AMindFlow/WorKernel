@@ -10,6 +10,8 @@
      - `doctor`（平台探针、隔离模式准入、控制面目录健康检查）
      - `project.init`（初始化控制面 `$COCO_HOME`、私有裸仓与隐私层检查）
      - `contract.freeze`（冻结薄契约、AC 索引与公开测试清单）
+     - `wave.status` / `wave.wait`（查询或等待工位状态）
+     - `vault.propose`（发布受控知识提案）
      - `wave.dispatch`（按宿主实测准入创建三轨 `test`/`business`/`cicd` Wave 与 Attempt，Track-A 自动升档 `workernel_managed`）
      - `attempt.seal`（双读静止 `SEALING` 收获至私有裸仓提交）
      - `candidate.verify`（串行执行 `Box-1 -> Box-2A -> Box-2B`，失败仅返回闭域四元组反馈；通过铸造不可变 `EV-pub-*.json`）
@@ -18,7 +20,7 @@
      - `recovery.resume`（断电/进程崩溃后先零残留清剿残留房间，再严格凭远端 Git 租约与 Vault `CP-*.json` 恢复完整可执行进度，零隐式会话内存依赖）
   3. `workernel-mcp` 支持标准 MCP `initialize`、`tools/list`、`tools/call` 协议，并严格执行 `MITNC-1.0` 零 Claude 红线。
 - **来源**：[AMindFlow/WorKernel#2](https://github.com/AMindFlow/WorKernel/issues/2) · [AMindFlow/WorKernel#6](https://github.com/AMindFlow/WorKernel/issues/6) · M3。
-- **验收**：同一隔离项目上通过 `workernel` CLI 与 `workernel-mcp` `tools/call` 调用全部 9 个工具返回等价结构化 JSON；`tools/list` 枚举工具集合与 CLI 子命令集合 1:1 一致。
+- **验收**：同一隔离项目上通过 `workernel` CLI 与 `workernel-mcp` `tools/call` 调用全部 12 个工具返回等价结构化 JSON；`tools/list` 枚举工具集合与 CLI 子命令集合 1:1 一致。
 
 ## WK-CLI-002 双宿主（`Codex` + `AGY`）端到端崩溃接续实战门禁
 
@@ -34,3 +36,5 @@
 ## 设计决定
 
 - **单一服务层驱动 CLI 与 MCP**：CLI 与 MCP 共享同一个纯确定性调度分发器 `WorKernelService`，杜绝双接口逻辑分叉或绕过状态机/围栏校验。
+
+- **M3.5.2 目录治理**：`doctor --workspace-home PATH` 只读解析工作区路径，仅在 Cloud 路径存在时探测该挂载，并与 CloudStorage、显式 `--check-mount` 去重；私有 Vault 探针报告有效工作区根。CLI 专属 `cleanroom [status|list|prune|clean]` 支持 `--coco-home`、`--workspace-home`、`--cleanroom-dir`、`--older-than-seconds`、`--dry-run`、`--json`；不增加 MCP 操作。`candidate.verify` 的 `out_dir` 可省略或为 null，此时在洁净室分配一次性构建目录，通过 `OUT_DIR` 环境变量传给构建命令。

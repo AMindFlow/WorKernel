@@ -31,7 +31,7 @@ def _private_read_denials():
              ".gemini/antigravity-cli/conversation_summaries.db-shm",
              ".gemini/antigravity-cli/conversation_summaries.db-journal",
              ".gemini/antigravity-cli/history.jsonl")
-    return [f"(deny file-read* {_paths(Path.home() / rel, kind)})"
+    return [f"(deny file-read* file-read-data file-read-metadata {_paths(Path.home() / rel, kind)})"
             for kind, entries in (("subpath", directories), ("literal", files)) for rel in entries]
 
 
@@ -89,6 +89,14 @@ def render_worker_profile(coco_home, box_dir, repo_root=None, read_only=False, p
                 rules.append(f'(deny network-outbound (remote ip "localhost:{denied}"))')
     elif isinstance(proxy_port, int) and not isinstance(proxy_port, bool) and 1 <= proxy_port <= 65535:
         rules.append(f'(allow network-outbound (remote ip "localhost:{proxy_port}"))')
+    from workernel.fence.home_layout import _normalized, resolve_workspace_paths
+
+    ws = resolve_workspace_paths(coco_home=coco_home)
+    box_norm = _normalized(box)
+    for key in ("vault_path", "local_private_vault_path", "codesktop_dir", "cleanroom_dir"):
+        root = ws[key]
+        if not box_norm.is_relative_to(_normalized(root)):
+            rules.append(f"(deny file-read* file-read-data file-read-metadata file-write* {_paths(root)})")
     rules.extend(_private_read_denials())
     return "\n".join(rules) + "\n"
 

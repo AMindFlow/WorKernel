@@ -1,20 +1,19 @@
 """Offline Box-1 build and deterministic output fingerprint."""
 
+import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
-from workernel.fence.seatbelt import _paths
-from ._runtime import artifact_hash, profile_for, run_sandbox
+from workernel.fence.projection import _ensure_directory
+
+from ._runtime import cleanroom_run_dir, artifact_hash, profile_for, run_sandbox
 
 
-def run_box1_build(source_dir, out_dir, argv, *, timeout_s=60.0, oracle_root=None):
+def run_box1_build(source_dir, out_dir, argv, *, timeout_s=60.0, oracle_root=None,
+                   coco_home=None, workspace_home=None, cleanroom_dir=None):
     source, out = Path(source_dir).resolve(), Path(out_dir).absolute()
-    out.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix="wk-box1-") as td:
-        profile = profile_for([source, out], td, oracle_root=oracle_root)
-        profile += f"(allow file-write* {_paths(out)})\n"
-        profile += "(deny file-write-create (vnode-type SYMLINK))\n"
-        if oracle_root is not None:
-            profile += f"(deny file-read* file-write* {_paths(oracle_root)})\n"
-        result = run_sandbox(profile, argv, source, td, timeout_s)
+    with cleanroom_run_dir("wk-box1-", coco_home=coco_home, workspace_home=workspace_home, cleanroom_dir=cleanroom_dir) as td:
+        profile = profile_for([source, out], td, write_roots=[out], oracle_root=oracle_root,
+                              coco_home=coco_home, workspace_home=workspace_home, cleanroom_dir=cleanroom_dir)
+        os.close(_ensure_directory(out))
+        result = run_sandbox(profile, argv, source, td, timeout_s, extra_env={"OUT_DIR": str(out)})
     return {**result, "sut_root": str(out.resolve()), "artifact_sha256": artifact_hash(out)}

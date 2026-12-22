@@ -26,6 +26,6 @@
 - **Part 1 接口**：`workernel.cleanroom.contract.freeze_contract` 返回独立 JSON 快照，`frozen_specs` 固化相对路径与 Markdown 正文；`spec_sha256` 和 `contract_oid` 分别对规格快照、完整契约内容进行规范 JSON 哈希。公开测试清单保存相对路径与内容 SHA-256。
 - **有限语法**：`oracles` 数组的条目使用单个 `ac_id`、SUT 相对文件入口 `entrypoint`、`input` 或 `request`，以及期望 `exit_code` 或 JSON 输出字段 `status`。断言仅允许 `json_eq`（非空顶层字段子集相等）、`stdout_eq`、`stderr_eq`；未知字段或算子拒绝。输入对象逐层拒绝 Schema 未声明字段。
 - **执行边界**：输入通过标准输入 JSON 传递，不使用 shell；仅执行 SUT 中的入口。Box-2A 的可选 `manifest=None` 由控制器读取 `oracle_root/**/*.oracle.json`。三箱文件读取默认拒绝，只开放系统运行库、当前 Python 运行环境、本箱源文件与独立临时目录。Box-2B 通过 `SUT_ROOT` 告知套件产物路径；Box-2A/2B 禁止写入 SUT，执行前后均复核指纹。产物不接受软链、硬链和特殊文件，指纹采用长度分隔的类型、相对路径、权限与内容，包含空目录。
-- **目录布局前提**：可信调用方提供独立的源码、SUT、套件和 oracle 根，不应将 oracle 放入系统运行库或套件目录。Box-1/2B 可传入 `oracle_root` 显式追加原路径与真实路径禁读规则；Box-2A 始终显式禁读该根。
+- **目录布局与隔离（M3.5.2）**：默认洁净室位于 `workspace_home/Cleanroom`，使用 [控制面路径规则](fence-and-leases.md) 解析。三箱、基线、候选快照及默认构建输出各使用独立 `0700` 临时运行目录，退出自动清理；状态查询不创建目录，清理仅针对洁净室下的运行目录，拒绝软链。Seatbelt 先拒绝读写工作区及其子根，再放行当前源码、SUT、套件、运行环境及本次写域；只允许逐级祖先元数据。策略末尾再次禁止控制面、Cloud、Vault、oracle 根及符号链接创建；安装于控制面 venv 的 Python 获得仅限该 venv 的读取例外。Live 验收要求三箱在真实 Seatbelt 下对兄弟项目、运行目录、双 Vault 与控制面文件读写均返回 `EPERM` / `EACCES`。
 - **平台失败策略**：三箱仅在 macOS Seatbelt 下执行；外层沙箱拒绝嵌套 `sandbox-exec` 时抛出 `SANDBOX_UNAVAILABLE`，不以直接进程执行替代隔离。`restricted_evidence` 仅供可信控制面使用，业务轨反馈阀属于后续工作包。
 - **待闭环生命周期门禁**：Part 1 独立入口目前只执行进程组清理，并限制超时后的管道回收等待；尚未接入 M1 的 Coalition 零孤儿 Runner，不能证明脱离进程组的后代已销毁。本规格 WK-CLEAN-002 的完整验收仍需该集成和无外层沙箱的动态验证。

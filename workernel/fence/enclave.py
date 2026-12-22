@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from workernel.errors import WorKernelError
+from workernel.fence.home_layout import control_plane_tmp_dir, resolve_coco_home
 from workernel.probes import secure_enclave
 from workernel.vault.atomic_publish import (
     _cleanup, _open_directory, _publish, _read_file, _reject_symlink, _temporary,
@@ -51,8 +52,8 @@ class MacOSHardwareHumanSigner:
 class LocalSoftwareTestSigner:
     signer_tier = "software_test_key"
 
-    def __init__(self):
-        self._directory = tempfile.TemporaryDirectory(prefix="wk-approval-")
+    def __init__(self, *, coco_home=None):
+        self._directory = tempfile.TemporaryDirectory(prefix="wk-approval-", dir=control_plane_tmp_dir(coco_home))
         root = Path(self._directory.name)
         self._private_key = root / "private.pem"
         self.pubkey_pem_path = root / "public.pem"
@@ -118,7 +119,7 @@ def _strict_der(signature):
 
 
 def verify_approval_receipt(approval_obj, pubkey_pem_path, *, expected_candidate_oid=None,
-                            expected_public_evidence_sha256=None, expected_action=None):
+                            expected_public_evidence_sha256=None, expected_action=None, coco_home=None):
     try:
         if approval_obj.get("signature_alg") != _ALGORITHM:
             raise ValueError("Unsupported signature algorithm")
@@ -132,7 +133,7 @@ def verify_approval_receipt(approval_obj, pubkey_pem_path, *, expected_candidate
         if base64.b64encode(signature).decode("ascii") != encoded:
             raise ValueError("Noncanonical base64")
         _strict_der(signature)
-        with tempfile.TemporaryDirectory(prefix="wk-verify-") as directory:
+        with tempfile.TemporaryDirectory(prefix="wk-verify-", dir=control_plane_tmp_dir(coco_home)) as directory:
             root = Path(directory)
             # Snapshot public key once to avoid a check/use race.
             key = root / "public.pem"
@@ -155,11 +156,11 @@ def verify_approval_receipt(approval_obj, pubkey_pem_path, *, expected_candidate
     return json.loads(canonical)
 
 
-def _verify_human_presence(reason):
+def _verify_human_presence(reason, *, coco_home=None):
     """Compile the trusted bridge locally; only the TTY entry point calls this."""
     source = Path(secure_enclave.__file__).with_name("enclave_bridge.swift")
     try:
-        with tempfile.TemporaryDirectory(prefix="wk-human-auth-") as directory:
+        with tempfile.TemporaryDirectory(prefix="wk-human-auth-", dir=control_plane_tmp_dir(coco_home)) as directory:
             binary = Path(directory) / "enclave_bridge"
             subprocess.run(["/usr/bin/swiftc", "-module-cache-path", str(Path(directory) / "modules"),
                             str(source), "-o", str(binary)], check=True,
@@ -222,7 +223,7 @@ def sign_and_publish_human_approval(*, vault_root, project_slug, candidate_oid,
     if allow_non_tty_test_signer is not True:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             raise WorKernelError("INTERACTIVE_TTY_REQUIRED", "approval.sign requires an interactive TTY")
-        _verify_human_presence(reason)
+        _verify_human_presence(reason, coco_home=coco_home)
     ledger = VaultLedger(vault_root, project_slug, privacy_tier=privacy_tier,
                          cloud_vault_path=cloud_vault_path)
     _sha(public_evidence_sha256)
@@ -246,9 +247,9 @@ def sign_and_publish_human_approval(*, vault_root, project_slug, candidate_oid,
         raise WorKernelError("APPROVAL_BINDING_MISMATCH", "Public evidence bindings differ")
     if not isinstance(action, str) or not action:
         raise WorKernelError("APPROVAL_BINDING_MISMATCH", "Approval action is required")
-    home = Path(coco_home or os.environ.get("COCO_HOME", str(Path.home() / ".agents" / ".coco"))).expanduser()
+    home = resolve_coco_home(coco_home)
     credentials = home / "credentials"
-    with LocalSoftwareTestSigner() as signer:
+    with LocalSoftwareTestSigner(coco_home=coco_home) as signer:
         if allow_non_tty_test_signer is not True:
             private = _publish_key(credentials / "human_approver.key.pem",
                                    signer._private_key.read_bytes(), 0o600, reuse=True)
@@ -268,7 +269,7 @@ def sign_and_publish_human_approval(*, vault_root, project_slug, candidate_oid,
             restricted_evidence_sha256=restricted_evidence_sha256, extra_fields=extra_fields)
         verify_approval_receipt(receipt, pubkey, expected_candidate_oid=candidate_oid,
                                 expected_public_evidence_sha256=public_evidence_sha256,
-                                expected_action=action)
+                                expected_action=action, coco_home=coco_home)
         approval_path = ledger.publish_approval(receipt)
         fd = _open_directory(approval_path.parent)
         try:
@@ -277,7 +278,7 @@ def sign_and_publish_human_approval(*, vault_root, project_slug, candidate_oid,
             os.close(fd)
         verify_approval_receipt(published, pubkey, expected_candidate_oid=candidate_oid,
                                 expected_public_evidence_sha256=public_evidence_sha256,
-                                expected_action=action)
+                                expected_action=action, coco_home=coco_home)
     return {"approval_path": str(approval_path), "pubkey_pem_path": str(pubkey),
             "signer_tier": receipt["signer_tier"], "candidate_oid": candidate_oid,
             "public_evidence_sha256": public_evidence_sha256, "project_slug": project_slug,

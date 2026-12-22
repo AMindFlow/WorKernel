@@ -280,7 +280,7 @@ class KernelStateMachine:
             conn.execute("DELETE FROM active_file_io WHERE io_id=?", (io_id,))
 
     def harvest_attempt(self, attempt_id, runner, bare_repo, base_commit, workspace_dir,
-                        sealed_dir, base_manifest, owned_paths, message, *, track=None) -> dict:
+                        sealed_dir, base_manifest, owned_paths, message, *, track=None, coco_home=None) -> dict:
         from workernel.fence.projection import seal_and_harvest
         from .git_bare import PrivateBareRepo
 
@@ -296,6 +296,6 @@ class KernelStateMachine:
         runner.reap_attempt_rooms(attempt_id)
         harvested = seal_and_harvest(workspace_dir, sealed_dir, base_manifest, owned_paths)
         commit = PrivateBareRepo.commit_tree_from_sealed(
-            bare_repo, base_commit, sealed_dir, owned_paths, message, track=effective_track)
+            bare_repo, base_commit, sealed_dir, owned_paths, message, track=effective_track, coco_home=coco_home)
         result = self.transition_attempt(attempt_id, sealing["state_version"], "HARVESTED")
         return {**result, **harvested, "commit_oid": commit}

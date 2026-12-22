@@ -41,6 +41,36 @@ def _open_directory(path):
         raise
 
 
+def _ensure_directory(path, *, private=False):
+    """Create missing components with private modes and reject linked ancestors."""
+    path = Path(path).absolute()
+    if ".." in path.parts:
+        raise WorKernelError("PATH_SCOPE_VIOLATION", "Parent traversal is not permitted")
+    fd = os.open(path.anchor, os.O_RDONLY | os.O_DIRECTORY | _NOFOLLOW)
+    try:
+        for part in path.parts[1:]:
+            created = False
+            try:
+                os.mkdir(part, 0o700, dir_fd=fd)
+                created = True
+            except FileExistsError:
+                pass
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | _NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+            if created:
+                os.fchmod(fd, 0o700)
+        if private:
+            os.fchmod(fd, 0o700)
+        return os.dup(fd)
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise WorKernelError("SYMLINK_NOT_ALLOWED", "Directory paths must not contain symlinks") from exc
+        raise
+    finally:
+        os.close(fd)
+
+
 def _snapshot(root, copy_to=None):
     manifest = {}
 
@@ -67,7 +97,7 @@ def _snapshot(root, copy_to=None):
                 try:
                     if copy_to is not None:
                         target = copy_to / rel
-                        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                        os.close(_ensure_directory(target.parent))
                         dest = target.open("xb")
                     while chunk := source.read(1024 * 1024):
                         digest.update(chunk)
@@ -115,9 +145,10 @@ def seal_and_harvest(workspace_dir, sealed_dir, base_manifest, owned_paths, *, b
     scopes = [_relative(path) for path in owned_paths]
     sealed = Path(sealed_dir)
     # Exclusive fresh private destination: never merge with stale/untrusted contents.
-    parent_fd = _open_directory(sealed.parent)
+    parent_fd = _ensure_directory(sealed.parent)
     try:
         os.mkdir(sealed.name, 0o700, dir_fd=parent_fd)
+        os.close(_ensure_directory(sealed, private=True))
     finally:
         os.close(parent_fd)
     first = scan_tree_manifest(workspace_dir)
@@ -135,39 +166,29 @@ def seal_and_harvest(workspace_dir, sealed_dir, base_manifest, owned_paths, *, b
     return {"manifest": sealed_manifest, "changed_paths": changed, "sealed_dir": str(sealed)}
 
 
-def project_workspace(bare_repo, commit_oid, box_dir, track) -> Path:
+def project_workspace(bare_repo, commit_oid, box_dir, track, *, coco_home=None) -> Path:
     from workernel.kernel.git_bare import CleanGitExecutor, _tree
 
     if track not in {"test", "business", "cicd"}:
         raise WorKernelError("PATH_SCOPE_VIOLATION", "Unknown projection track")
     box = Path(box_dir).absolute()
-    parent_fd = os.open(box.anchor, os.O_RDONLY | os.O_DIRECTORY | _NOFOLLOW)
-    try:
-        for part in box.parts[1:]:
-            try:
-                os.mkdir(part, 0o700, dir_fd=parent_fd)
-            except FileExistsError:
-                pass
-            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | _NOFOLLOW, dir_fd=parent_fd)
-            os.close(parent_fd)
-            parent_fd = child
-    finally:
-        os.close(parent_fd)
+    os.close(_ensure_directory(box))
     fd = _open_directory(box)
     try:
         os.mkdir("workspace", 0o700, dir_fd=fd)
+        os.close(_ensure_directory(box / "workspace", private=True))
     finally:
         os.close(fd)
     workspace = box / "workspace"
-    for rel, (mode, oid) in _tree(bare_repo, commit_oid).items():
+    for rel, (mode, oid) in _tree(bare_repo, commit_oid, coco_home=coco_home).items():
         path = _relative(rel)
         if track != "test" and tuple(part.lower() for part in path.parts[:2]) == ("tests", "holdout"):
             continue
         if mode not in {"100644", "100755"}:
             raise WorKernelError("UNSUPPORTED_FILE_TYPE", "Projection requires regular blobs", {"path": rel})
         target = workspace / rel
-        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.close(_ensure_directory(target.parent))
         with target.open("xb") as output:
-            output.write(CleanGitExecutor.run_git(bare_repo, "cat-file", "blob", oid).stdout)
+            output.write(CleanGitExecutor.run_git(bare_repo, "cat-file", "blob", oid, coco_home=coco_home).stdout)
         target.chmod(0o700 if mode == "100755" else 0o600)
     return workspace
