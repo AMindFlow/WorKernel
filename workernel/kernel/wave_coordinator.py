@@ -36,11 +36,15 @@ from workernel.runner.runner import ZeroOrphanRunner
 from workernel.vault.ledger import VaultLedger, _component
 
 _DONE = {'idle', 'completed', 'failed', 'timed_out', 'sandbox_restricted'}
+_PROXY_CONFIG_KEYS = frozenset({
+    'allowed_hosts', 'allowed_methods', 'allowed_path_prefixes', 'allowed_models',
+    'max_requests', 'degraded_mode', 'allow_connect', 'inherit_upstream_proxy',
+})
 _PROHIBITED = tuple(bytes(value).decode() for value in (
     [97, 110, 116, 104, 114, 111, 112, 105, 99], [99, 108, 97, 117, 100, 101]))
 
 
-def build_worker_argv(worker_spec, workspace_dir):
+def build_worker_argv(worker_spec, workspace_dir, *, box_dir=None):
     if not isinstance(worker_spec, dict):
         raise WorKernelError('INVALID_COMMAND', 'Worker must be an object')
     # Include provider and nested values as well as every command-bearing field.
@@ -66,14 +70,34 @@ def build_worker_argv(worker_spec, workspace_dir):
             or not isinstance(extra, list)
             or any(not isinstance(arg, str) or '\0' in arg for arg in extra)):
         raise WorKernelError('INVALID_COMMAND', 'Invalid worker prompt, model or arguments')
-    argv = ['codex', 'exec', '--cd', str(workspace_dir)] if driver == 'codex' else ['agy']
+    options = {arg.split('=', 1)[0] for arg in extra}
+    argv = ['codex', 'exec'] if driver == 'codex' else ['agy']
+    if driver == 'codex':
+        for flag in ('--skip-git-repo-check', '--ephemeral'):
+            if flag not in options:
+                argv.append(flag)
+        if not options.intersection({'--dangerously-bypass-approvals-and-sandbox', '--sandbox', '-s'}):
+            argv.append('--dangerously-bypass-approvals-and-sandbox')
+        argv += ['--cd', str(workspace_dir)]
+    else:
+        if not options.intersection({'--no-server', '--server'}):
+            argv.append('--no-server')
+        if '--dangerously-skip-permissions' not in options:
+            argv.append('--dangerously-skip-permissions')
+        if '--log-file' not in options:
+            log_file = Path(box_dir or Path(workspace_dir).parent) / 'tmp' / 'agy.log'
+            argv += ['--log-file', str(log_file)]
     if model is not None:
         argv += ['--model', model]
     if driver == 'codex':
         if effort is not None:
             argv += ['-c', f'model_reasoning_effort={effort}']
         return argv + extra + [prompt]
-    return argv + ['--output-format', 'json'] + extra + ['-p', prompt]
+    if effort is not None:
+        argv += ['--effort', effort]
+    if '--output-format' not in options:
+        argv += ['--output-format', 'json']
+    return argv + extra + ['-p', prompt]
 
 
 def materialize_attempt_box(coco_home, bare_repo, base_commit, attempt_id, track,
@@ -262,7 +286,8 @@ def start_attempt_runtime(store, coco_home, attempt_id, *, start_broker=True,
                 if ready.get('error'):
                     raise WorKernelError('RUNTIME_START_FAILED', ready['error'])
                 if process.poll() is None and (not start_broker or _socket_ready(ready['broker_sock'])):
-                    _update(store, attempt_id, **ready)
+                    _update(store, attempt_id, **{k: v for k, v in ready.items()
+                                                  if k not in {'proxy_allow_connect', 'upstream_proxy_port'}})
                     return ready
             if process.poll() is not None or time.monotonic() >= deadline:
                 raise WorKernelError('RUNTIME_START_FAILED', 'Runtime exited or readiness timed out')
@@ -305,7 +330,8 @@ def _serve_runtime(config):
             store = RuntimeStore(config['db_path'])
             stack.callback(store.close)
             ready = dict(broker_sock=None, broker_pid=None, proxy_url=None,
-                         proxy_pid=None, proxy_token=None)
+                         proxy_pid=None, proxy_token=None, proxy_allow_connect=False,
+                         upstream_proxy_port=None)
             if config['start_broker']:
                 auth = PrincipalAuthenticator(None, None)
                 auth.register_attempt(config['attempt_id'], config['attempt_secret'], config['allowed_pids'])
@@ -315,9 +341,16 @@ def _serve_runtime(config):
                 ready['broker_sock'] = str(daemon.start_broker(config['attempt_id'], config['box_dir']))
                 ready['broker_pid'] = os.getpid()
             if config['proxy_config'] is not None:
+                if not isinstance(config['proxy_config'], dict):
+                    raise WorKernelError('INVALID_PAYLOAD', 'proxy_config must be an object')
+                extra_keys = set(config['proxy_config']) - _PROXY_CONFIG_KEYS
+                if extra_keys:
+                    raise WorKernelError('INVALID_PAYLOAD', f'Unsupported proxy_config keys: {sorted(extra_keys)}')
                 token = secrets.token_urlsafe(24)
                 proxy = stack.enter_context(AttemptLoopbackProxy(token=token, **config['proxy_config']))
-                ready.update(proxy_url=proxy.url, proxy_pid=os.getpid(), proxy_token=token)
+                ready.update(proxy_url=proxy.url, proxy_pid=os.getpid(), proxy_token=token,
+                             proxy_allow_connect=proxy.allow_connect,
+                             upstream_proxy_port=proxy.upstream_proxy[1] if proxy.upstream_proxy else None)
             _atomic_json(config['ready_file'], ready)
             stopped.wait()
     except Exception as exc:
@@ -473,7 +506,7 @@ def verify_and_strip_coco_context(workspace_dir, expected_manifest):
 def start_managed_worker(store, coco_home, attempt_id, worker_spec, *, wait=False,
                          auto_seal=False, worker_timeout_s=60.0):
     row = _runtime(store, attempt_id)
-    argv = build_worker_argv(worker_spec, row['workspace_dir'])
+    argv = build_worker_argv(worker_spec, row['workspace_dir'], box_dir=row['box_dir'])
     if argv and not Path(argv[0]).is_absolute():
         resolved_bin = shutil.which(argv[0])
         if resolved_bin:
@@ -483,6 +516,22 @@ def start_managed_worker(store, coco_home, attempt_id, worker_spec, *, wait=Fals
     if (isinstance(worker_timeout_s, bool) or not isinstance(worker_timeout_s, (int, float))
             or not math.isfinite(worker_timeout_s) or worker_timeout_s <= 0):
         raise WorKernelError('INVALID_COMMAND', 'Invalid worker timeout')
+    proxy_allow_connect = False
+    denied_loopback_ports = []
+    if row.get('proxy_url'):
+        ready_path = Path(coco_home).resolve() / 'workernel/runtime' / _component(attempt_id) / 'ready.json'
+        if ready_path.is_file():
+            ready_data = json.loads(ready_path.read_text(encoding='utf-8'))
+            proxy_allow_connect = bool(ready_data.get('proxy_allow_connect', False))
+            up_port = ready_data.get('upstream_proxy_port')
+            if type(up_port) is int and 1 <= up_port <= 65535:
+                denied_loopback_ports.append(up_port)
+        for env_key in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'):
+            raw = os.environ.get(env_key)
+            if raw:
+                parsed = urlsplit(raw)
+                if parsed.hostname in {'127.0.0.1', 'localhost', '::1'} and parsed.port:
+                    denied_loopback_ports.append(parsed.port)
     with store.transaction() as conn:
         changed = conn.execute("UPDATE attempt_runtime SET worker_status='pending' "
                                "WHERE attempt_id=? AND worker_status='idle'", (attempt_id,)).rowcount
@@ -490,6 +539,8 @@ def start_managed_worker(store, coco_home, attempt_id, worker_spec, *, wait=Fals
             raise WorKernelError('WORKER_ALREADY_STARTED', 'Worker has already been dispatched')
     config = {'coco_home': str(Path(coco_home).resolve()), 'db_path': str(store.db_path.resolve()),
               'attempt_id': attempt_id, 'argv': argv, 'auto_seal': auto_seal,
+              'driver': worker_spec.get('driver'), 'proxy_allow_connect': proxy_allow_connect,
+              'denied_loopback_ports': sorted(set(denied_loopback_ports)),
               'worker_timeout_s': worker_timeout_s}
     if wait:
         return _run_worker(store, config)
@@ -513,18 +564,72 @@ def _run_worker(store, config):
     result, status = {}, 'failed'
     try:
         sync_hook_state_file(store, home, row['hook_state_file'])
-        proxy_port, env_overrides = None, None
+        driver = config.get('driver')
+        temporary = Path(row['box_dir']) / 'tmp'
+        proxy_port = None
+        env_overrides = {
+            'TMPDIR': str(temporary), 'TEMP': str(temporary), 'TMP': str(temporary),
+            'PATH': os.environ.get('PATH', '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin'),
+        }
+        codex_staged_creds = []
+        if driver == 'codex':
+            codex_home = temporary / 'codex-home'
+            codex_home.mkdir(mode=0o700, exist_ok=True)
+            codex_home.chmod(0o700)
+            host_codex_dir = Path.home() / '.codex'
+            if host_codex_dir.exists() or host_codex_dir.is_symlink():
+                try:
+                    dir_fd = _open_directory(host_codex_dir)
+                except OSError as exc:
+                    raise WorKernelError('PATH_SCOPE_VIOLATION', 'Host .codex directory must not contain symlinks') from exc
+                try:
+                    for name in ('auth.json', 'models_cache.json'):
+                        try:
+                            src_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+                        except FileNotFoundError:
+                            continue
+                        except OSError as exc:
+                            raise WorKernelError('PATH_SCOPE_VIOLATION', 'Runtime credentials must not be symlinks') from exc
+                        with os.fdopen(src_fd, 'rb') as src_stream:
+                            st = os.fstat(src_stream.fileno())
+                            if not stat.S_ISREG(st.st_mode):
+                                raise WorKernelError('PATH_SCOPE_VIOLATION', 'Runtime credentials must be regular files')
+                            data = src_stream.read(16 * 1024 * 1024)
+                        target = codex_home / name
+                        target.unlink(missing_ok=True)
+                        dst_fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                        with os.fdopen(dst_fd, 'wb') as dst_stream:
+                            dst_stream.write(data)
+                        if name == 'auth.json':
+                            codex_staged_creds.append(target)
+                finally:
+                    os.close(dir_fd)
+            env_overrides['CODEX_HOME'] = str(codex_home)
+        elif driver == 'agy':
+            env_overrides['AGY_CLI_DISABLE_AUTO_UPDATE'] = 'true'
         if row.get('proxy_url'):
             proxy_port = urlsplit(row['proxy_url']).port
-            env_overrides = {
-                'WORKERNEL_PROXY_URL': row['proxy_url'],
-                'WORKERNEL_PROXY_TOKEN': row.get('proxy_token') or '',
-                'HTTP_PROXY': row['proxy_url'],
-                'HTTPS_PROXY': row['proxy_url'],
-            }
+            token = row.get('proxy_token') or ''
+            proxy_client_url = (f'http://workernel:{token}@127.0.0.1:{proxy_port}'
+                                if token and config.get('proxy_allow_connect') else row['proxy_url'])
+            env_overrides.update({
+                'WORKERNEL_PROXY_URL': proxy_client_url,
+                'WORKERNEL_PROXY_TOKEN': token,
+                'HTTP_PROXY': proxy_client_url, 'HTTPS_PROXY': proxy_client_url,
+                'http_proxy': proxy_client_url, 'https_proxy': proxy_client_url,
+                'NO_PROXY': 'localhost,127.0.0.1,::1', 'no_proxy': 'localhost,127.0.0.1,::1',
+                'ALL_PROXY': '', 'all_proxy': '',
+            })
+        elif driver in {'codex', 'agy'}:
+            for key in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
+                        'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy'):
+                if key in os.environ:
+                    env_overrides[key] = os.environ[key]
         result = ZeroOrphanRunner(store, home).run_in_room(
             aid, config['argv'], row['workspace_dir'],
-            profile=render_worker_profile(home, row['box_dir'], proxy_port=proxy_port),
+            profile=render_worker_profile(
+                home, row['box_dir'], proxy_port=proxy_port, driver=driver,
+                denied_loopback_ports=config.get('denied_loopback_ports', ())),
             timeout_s=config['worker_timeout_s'], env_overrides=env_overrides)
         status = ('sandbox_restricted' if result.get('status') == 'sandbox_restricted' else
                   'timed_out' if result.get('timed_out') else
@@ -545,6 +650,11 @@ def _run_worker(store, config):
         status = 'failed'
         result = {**result, 'error': str(exc), 'error_code': getattr(exc, 'code', 'WORKER_FAILED')}
     finally:
+        for cred_path in locals().get('codex_staged_creds', ()):
+            try:
+                cred_path.unlink(missing_ok=True)
+            except OSError:
+                pass
         try:
             teardown_attempt_runtime(store, home, aid)
         except Exception as exc:
