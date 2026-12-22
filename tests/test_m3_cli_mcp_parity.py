@@ -66,6 +66,7 @@ CANONICAL_OPERATIONS: tuple[str, ...] = (
     "checkpoint.sync",
     "recovery.resume",
     "vault.propose",
+    "vault.read",
 )
 
 CLOSED_FEEDBACK_KEYS = frozenset(
@@ -615,7 +616,7 @@ def _contract_payload(sb: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def test_mcp_tools_list_exact_9_canonical_ops_and_cli_help_parity(tmp_path: Path) -> None:
+def test_mcp_tools_list_exact_13_canonical_ops_and_cli_help_parity(tmp_path: Path) -> None:
     fake_home = tmp_path / "home"
     coco_home = tmp_path / "coco_home"
     fake_home.mkdir()
@@ -637,7 +638,7 @@ def test_mcp_tools_list_exact_9_canonical_ops_and_cli_help_parity(tmp_path: Path
         names = [tool["name"] for tool in tools]
         assert len(names) == len(set(names)), f"Duplicate MCP tools found: {names}"
         assert set(names) == set(CANONICAL_OPERATIONS), (
-            f"MCP tools/list must match the exact 12 canonical operations.\n"
+            f"MCP tools/list must match the exact 13 canonical operations.\n"
             f"Expected: {sorted(CANONICAL_OPERATIONS)}\n"
             f"Actual:   {sorted(names)}"
         )
@@ -685,9 +686,20 @@ def test_mcp_stdio_ndjson_and_content_length_framing_protocol(
         ping_resp = client.request("ping", {})
         assert ping_resp["result"] == {}
 
-        # tools/list must enumerate all 9 tools cleanly under this framing.
+        # tools/list must enumerate all 13 tools cleanly under this framing.
         list_resp = client.request("tools/list", {})
         assert {t["name"] for t in list_resp["result"]["tools"]} == set(CANONICAL_OPERATIONS)
+
+        # Vault reads use the same result envelope on both public interfaces.
+        vault = tmp_path / "vault"
+        vault.mkdir()
+        (vault / "AGENTS.md").write_text("---\nsummary: Read-only knowledge\n---\nBody\n", encoding="utf-8")
+        payload = {"action": "read", "vault_root": str(vault), "rel_path": "AGENTS.md"}
+        rc, cli_read, _ = _run_cli("vault.read", coco_home, env, payload)
+        is_error, mcp_read, _ = client.call_tool("vault.read", payload)
+        assert rc == 0 and is_error is False and cli_read == mcp_read
+        assert mcp_read["result"]["frontmatter"]["summary"] == "Read-only knowledge"
+        assert not (fake_home / "Documents/CoCo").exists()
 
         # tools/call("doctor") succeeds cleanly under this framing.
         is_error, structured, _ = client.call_tool(

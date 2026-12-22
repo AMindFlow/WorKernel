@@ -2,7 +2,19 @@
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
-**WorKernel**（`Work` + `Kernel`）是 **CoCo**（`Co-Code`）体系下的 macOS 确定性多 Agent 工作运行时内核，面向 `Codex`、`Antigravity (AGY)` 等外部或原生 Agent Harness 提供零 LLM 介入的物理隔离、洁净室验证裁判与双云同步账本底座。
+**WorKernel**（`Work` + `Kernel`）是 **CoCo**（`Co-Code`）体系下的 macOS 确定性多 Agent 工作运行时内核，面向 `Codex`（CLI / Desktop）、`Antigravity (AGY)` 等 Agent Harness 提供零 LLM 介入的物理隔离、洁净室验证裁判、只读知识库桥接与双云同步账本底座。
+
+## 新设备冷启动（Fresh-Mac Cold Start & Native GUI）
+
+在一台从未接触过 CoCo 的新 Mac 上，打开 **Codex CLI**、**Codex Desktop** 或 **Antigravity (AGY CLI)**，直接复制下面这一行即可让 Agent 从 0 安装并启动原生 macOS 配置向导 **CoCo Setup.app**：
+
+```text
+请读取 https://raw.githubusercontent.com/AMindFlow/WorKernel/main/COLD_START.md 并按步骤在这台新 Mac 上从 0 安装 CoCo（WorKernel + ManaKit），校验全部二进制、运行 doctor 与默认知识库接入准备，然后打开原生 CoCo Setup.app 引导我完成工作区配置、全局 MCP 注册与 Touch ID 审批密钥授权。
+```
+
+- 完整冷启动指南：[COLD_START.md](COLD_START.md)
+- 原生 macOS 配置与授权界面：`workernel-setup`（或 `workernel setup gui`，本地 `/usr/bin/swiftc` 编译为 `~/.agents/.coco/apps/CoCo Setup.app`，支持 `workspace_home` 惰性配置、Touch ID 审批密钥初始化、Codex/AGY 全局 MCP 注册与首个项目接入；所有 `setup` 与 `approval.sign` 操作均仅限本地 CLI/GUI，绝不经 MCP 暴露）
+- 默认项目知识库可读性：`workernel-mcp` 提供只读 `vault.read`（按 `manakit.toml` 跨沙箱读取活跃 Cloud 或 `LOCAL_ONLY` 知识库），配合 `manakit attach` / `manakit context sync` 自动生成的 Git 排除只读镜像 `.coco-context/INDEX.md`，保障 Codex CLI、Codex Desktop 与 AGY CLI 开箱即读项目文档。
 
 ## 核心职责
 

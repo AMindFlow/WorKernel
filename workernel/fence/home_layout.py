@@ -18,6 +18,17 @@ _SYNC_NAMES = ("google drive", "googledrive", "cloudstorage", "mobile documents"
                "owncloud", "synologydrive", "pcloud", "box sync", "box drive")
 _SYNC_MARKERS = frozenset({".dropbox", ".dropbox.attr", ".owncloudsync.log", ".nextcloudsync.log",
                            ".synologydrive", ".gdrive", ".stfolder", ".sync"})
+DEFAULT_REVIEWER_ROUTING = {"gpt": "gemini-4-neon-high", "gemini": "gpt-6-astra"}
+
+
+def _validate_reviewer_routing(routing):
+    allowed_models = {"gpt": {"gemini-4-neon-high", "gemini-4-neon-xhigh"},
+                      "gemini": {"gpt-6-astra", "gpt-6.2-sol"}}
+    if not isinstance(routing, dict) or routing.keys() != allowed_models.keys():
+        raise WorKernelError("UNSUPPORTED_PROVIDER_MITNC", "Reviewer routing must map both approved families")
+    for family, model in routing.items():
+        if not isinstance(model, str) or model not in allowed_models[family]:
+            raise WorKernelError("UNSUPPORTED_PROVIDER_MITNC", "Reviewer must use an approved cross-family model")
 
 
 def resolve_coco_home(coco_home=None) -> Path:
@@ -192,7 +203,7 @@ def init_coco_home(coco_home=None, config_overrides=None, *, workspace_home=None
     home = resolve_coco_home(coco_home)
     existing = _read_config(home)
     overrides = config_overrides or {}
-    cfg = {"reviewer_routing": {"gpt": "gemini-4-neon-high", "gemini": "gpt-6-astra"}}
+    cfg = {"reviewer_routing": DEFAULT_REVIEWER_ROUTING.copy()}
     cfg.update(existing)
     cfg.update(overrides)
     for key in ("workspace_home", *_WORKSPACE_LEAVES):
@@ -201,14 +212,7 @@ def init_coco_home(coco_home=None, config_overrides=None, *, workspace_home=None
     paths = _workspace_paths(existing, workspace_home if workspace_home is not None else overrides.get("workspace_home"),
                              **{key: overrides[key] for key in _WORKSPACE_LEAVES if key in overrides})
     cfg.update({key: str(value) for key, value in paths.items()})
-    allowed_models = {"gpt": {"gemini-4-neon-high", "gemini-4-neon-xhigh"},
-                      "gemini": {"gpt-6-astra", "gpt-6.2-sol"}}
-    routing = cfg.get("reviewer_routing")
-    if not isinstance(routing, dict) or routing.keys() != allowed_models.keys():
-        raise WorKernelError("UNSUPPORTED_PROVIDER_MITNC", "Reviewer routing must map both approved families")
-    for family, model in routing.items():
-        if not isinstance(model, str) or model not in allowed_models[family]:
-            raise WorKernelError("UNSUPPORTED_PROVIDER_MITNC", "Reviewer must use an approved cross-family model")
+    _validate_reviewer_routing(cfg.get("reviewer_routing"))
 
     fd = _ensure_directory(home, private=True)
     try:

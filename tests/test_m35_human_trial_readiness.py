@@ -16,7 +16,7 @@ Covers all M3.5 spike acceptance criteria (strictly black-box against spike spec
   `manakit vault check --verify-approvals --strict`, tamper/mismatch fail-closed,
   and `enclave_bridge.swift` `probe-enclave` + `verify-human-presence` syntax audit.
 - WP4 (`WK-MCP-001`, `WK-INST-001`): Live `workernel-mcp` `tools/list` audit for
-  exact 12 canonical operations with zero empty `{}` property schemas recursively,
+  exact 13 canonical operations with zero empty `{}` property schemas recursively,
   and offline-safe isolated local bin installation (`workernel`, `workerneld`,
   `workernel-mcp`, `workernel-box-run`, `workernel-host-fence`).
 - WP5 (`WK-PROP-001`): Controlled `vault.propose` over CLI & MCP (`global` and
@@ -70,7 +70,7 @@ MANAKIT_RELEASE_BIN = COCO_ROOT / "ManaKit/target/release/manakit"
 ENCLAVE_BRIDGE_SWIFT = REPO_ROOT / "workernel" / "probes" / "enclave_bridge.swift"
 INSTALL_BINS_SCRIPT = REPO_ROOT / "scripts" / "install_local_bins.sh"
 
-EXPECTED_12_CANONICAL_OPS: tuple[str, ...] = (
+EXPECTED_13_CANONICAL_OPS: tuple[str, ...] = (
     "doctor",
     "project.init",
     "contract.freeze",
@@ -83,6 +83,7 @@ EXPECTED_12_CANONICAL_OPS: tuple[str, ...] = (
     "checkpoint.sync",
     "recovery.resume",
     "vault.propose",
+    "vault.read",
 )
 
 EXPECTED_LOCAL_BINS: tuple[str, ...] = (
@@ -1991,8 +1992,8 @@ def _audit_schema_node(node: Any, path: str, *, require_description: bool) -> No
     _assert_has_explicit_type_or_union(node, path)
 
 
-def test_wp4_mcp_tools_list_all_12_ops_and_recursive_schema_audit(tmp_path: Path) -> None:
-    """WK-MCP-001: Live `workernel-mcp` `tools/list` exposes exact 12 canonical operations
+def test_wp4_mcp_tools_list_all_13_ops_and_recursive_schema_audit(tmp_path: Path) -> None:
+    """WK-MCP-001: Live `workernel-mcp` `tools/list` exposes exact 13 canonical operations
     (excluding `approval.sign`), zero MITNC-1.0 violations, and recursively zero empty `{}`
     property schemas.
     """
@@ -2010,9 +2011,9 @@ def test_wp4_mcp_tools_list_all_12_ops_and_recursive_schema_audit(tmp_path: Path
     assert isinstance(tools, list)
     names = [t["name"] for t in tools]
     assert len(names) == len(set(names)), f"Duplicate tool names: {names}"
-    assert set(names) == set(EXPECTED_12_CANONICAL_OPS), (
-        f"Expected exact 12 canonical operations.\n"
-        f"Expected: {sorted(EXPECTED_12_CANONICAL_OPS)}\n"
+    assert set(names) == set(EXPECTED_13_CANONICAL_OPS), (
+        f"Expected exact 13 canonical operations.\n"
+        f"Expected: {sorted(EXPECTED_13_CANONICAL_OPS)}\n"
         f"Actual:   {sorted(names)}"
     )
     assert "approval.sign" not in names
@@ -2044,6 +2045,14 @@ def test_wp4_mcp_tools_list_all_12_ops_and_recursive_schema_audit(tmp_path: Path
     assert "action" in vp_props and set(vp_props["action"]["enum"]) == {"create", "update", "supersede"}
     assert "scope" in vp_props and set(vp_props["scope"]["enum"]) == {"project", "global"}
     assert "read_when" in vp_props and "items" in vp_props["read_when"]
+
+    reader = by_name["vault.read"]["inputSchema"]
+    read_props = reader["properties"]
+    assert set(read_props["action"]["enum"]) == {"index", "list", "read"}
+    assert set(read_props["scope"]["enum"]) == {"all", "project", "global"}
+    assert read_props["max_lines"]["minimum"] == 1 and read_props["max_lines"]["maximum"] == 500
+    assert read_props["frontmatter_only"]["type"] == "boolean"
+    assert reader["additionalProperties"] is False
 
     wd_props = by_name["wave.dispatch"]["inputSchema"]["properties"]
     assert "tasks" in wd_props and "items" in wd_props["tasks"]

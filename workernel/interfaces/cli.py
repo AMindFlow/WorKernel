@@ -7,11 +7,63 @@ from workernel import __version__
 from workernel.errors import WorKernelError
 from workernel.cleanroom._runtime import inspect_cleanroom, prune_cleanroom
 from workernel.fence.enclave import sign_and_publish_human_approval
+from workernel.interfaces import setup_ops
 from workernel.interfaces.service import CANONICAL_OPERATIONS, WorKernelService, error_envelope
 
 
 def _reject_constant(value):
     raise ValueError("Non-finite JSON number")
+
+
+def _setup_result(operation, action):
+    try:
+        result = action()
+    except WorKernelError as exc:
+        result = error_envelope(operation, exc)
+    except (ValueError, TypeError, RecursionError):
+        result = error_envelope(operation, WorKernelError("INVALID_PAYLOAD", "Invalid setup arguments"))
+    except (OSError, subprocess.SubprocessError) as exc:
+        result = error_envelope(operation, WorKernelError("OPERATION_FAILED", str(exc)))
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2))
+    return 1 if result.get("ok") is False else 0
+
+
+def _run_setup(args):
+    home = args.coco_home
+    if args.action == "status":
+        return setup_ops.setup_status(coco_home=home, workspace_home=args.workspace_home,
+                                      with_doctor=args.with_doctor)
+    if args.action in ("validate", "apply"):
+        raw = Path(args.payload_file).read_text(encoding="utf-8") if args.payload_file else args.payload or "{}"
+        payload = json.loads(raw, parse_constant=_reject_constant)
+        if args.workspace_home is not None and isinstance(payload, dict):
+            payload["workspace_home"] = args.workspace_home
+        operation = setup_ops.setup_validate if args.action == "validate" else setup_ops.setup_apply
+        return operation(payload, coco_home=home)
+    if args.action == "provision-approver-key":
+        return setup_ops.provision_approver_key(coco_home=home, rotate=args.rotate,
+                                               allow_non_tty_test_signer=args.allow_non_tty_test_signer)
+    if args.action == "register-mcp":
+        return setup_ops.register_host_mcp(host=args.host, coco_home=home, mcp_bin=args.mcp_bin,
+                                           dry_run=args.dry_run)
+    if args.action == "build-gui":
+        return setup_ops.build_macos_gui_app(coco_home=home, force=args.force)
+    return setup_ops.launch_macos_gui_app(coco_home=home, workspace_home=args.workspace_home,
+                                          rebuild=args.force, check_only=args.check_only)
+
+
+def setup_gui_main(argv=None):
+    parser = argparse.ArgumentParser(prog="workernel-setup", description="Launch CoCo Setup")
+    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--coco-home", metavar="PATH")
+    parser.add_argument("--workspace-home", metavar="PATH")
+    parser.add_argument("--rebuild", action="store_true")
+    parser.add_argument("--check-only", action="store_true")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    return _setup_result("setup.gui", lambda: setup_ops.launch_macos_gui_app(
+        coco_home=args.coco_home, workspace_home=args.workspace_home,
+        rebuild=args.rebuild, check_only=args.check_only))
 
 
 def main(argv=None):
@@ -31,6 +83,19 @@ def main(argv=None):
     cleanroom.add_argument("--older-than-seconds", type=float)
     cleanroom.add_argument("--dry-run", action="store_true")
     cleanroom.add_argument("--json", action="store_true")
+    setup = subcommands.add_parser("setup", help="inspect and configure the local WorKernel installation")
+    setup.add_argument("action", choices=("status", "validate", "apply", "provision-approver-key",
+                                          "build-gui", "gui", "register-mcp"), nargs="?", default="status")
+    setup.add_argument("--coco-home", metavar="PATH")
+    setup.add_argument("--workspace-home", metavar="PATH")
+    setup.add_argument("--host", choices=("all", "codex", "agy"), default="all")
+    setup.add_argument("--mcp-bin", metavar="PATH")
+    setup.add_argument("--dry-run", action="store_true")
+    payload = setup.add_mutually_exclusive_group()
+    payload.add_argument("--payload", metavar="JSON")
+    payload.add_argument("--payload-file", metavar="PATH")
+    for flag in ("with-doctor", "force", "rotate", "check-only", "allow-non-tty-test-signer", "json"):
+        setup.add_argument("--" + flag, action="store_true")
     for operation in (*CANONICAL_OPERATIONS[1:], "approval.sign"):
         command = subcommands.add_parser(operation)
         command.add_argument("--coco-home", metavar="PATH")
@@ -45,6 +110,8 @@ def main(argv=None):
             command.add_argument("--export-pubkey", dest="export_pubkey_path")
             command.add_argument("--allow-non-tty-test-signer", action="store_true", default=None)
     args = parser.parse_args(argv)
+    if args.command == "setup":
+        return _setup_result("setup." + args.action, lambda: _run_setup(args))
     if args.command == "cleanroom":
         kwargs = dict(coco_home=args.coco_home, workspace_home=args.workspace_home,
                       cleanroom_dir=args.cleanroom_dir)
