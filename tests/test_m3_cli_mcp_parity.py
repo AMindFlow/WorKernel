@@ -172,53 +172,42 @@ def _git(repo_dir: Path, env: dict[str, str], *args: str) -> str:
 
 def _seed_minimal_vault(vault_root: Path, project_slug: str, privacy_tier: str = "cloud-ok") -> Path:
     files = {
-        "AGENTS.md": "# Vault Root Protocol\n\n- [[10 - 🧠 Global/00-Index]]\n",
+        "AGENTS.md": "# Vault Root Protocol\n\n- [[10 - 🧠 Global/README]]\n",
         "Dashboard.md": (
             "# Dashboard\n\n"
-            f"- [[{DIR_GLOBAL}/00-Index]]\n"
-            f"- [[{DIR_PROJECTS}/{project_slug}/wiki/README]]\n"
+            f"- [[{DIR_GLOBAL}/README]]\n"
+            f"- [[{DIR_PROJECTS}/{project_slug}/README]]\n"
         ),
-        f"{DIR_INBOX}/AGENTS.md": "---\nsummary: Inbox rules.\nread_when:\n  - Inbox intake\n---\n\n# Inbox\n",
-        f"{DIR_INBOX}/proposals/AGENTS.md": "---\nsummary: Proposals.\nread_when:\n  - Proposal\n---\n\n# Proposals\n",
-        f"{DIR_GLOBAL}/AGENTS.md": "---\nsummary: Global rules.\nread_when:\n  - Global\n---\n\n# Global\n",
-        f"{DIR_GLOBAL}/00-Index.md": "---\nsummary: Global index.\n---\n\n# Index\n\n- [[standards/python]]\n",
+        f"{DIR_GLOBAL}/README.md": "---\nsummary: Global index.\n---\n\n# Index\n\n- [[standards/python]]\n",
         f"{DIR_GLOBAL}/standards/python.md": "---\nsummary: Python standards.\nread_when:\n  - Coding\n---\n\n# Python\n",
-        f"{DIR_PROJECTS}/AGENTS.md": "---\nsummary: Projects.\nread_when:\n  - Projects\n---\n\n# Projects\n",
-        f"{DIR_PROJECTS}/{project_slug}/AGENTS.md": (
-            "---\n"
-            f"summary: Governance for {project_slug}.\n"
-            "read_when:\n"
-            f"  - Opening {project_slug}\n"
-            "---\n\n"
-            f"# {project_slug}\n\n"
-            f"- **隐私等级**：`{privacy_tier}`\n"
-        ),
-        f"{DIR_PROJECTS}/{project_slug}/wiki/README.md": (
+        f"{DIR_PROJECTS}/{project_slug}/README.md": (
             "---\n"
             f"summary: Project hub for {project_slug}.\n"
+            f"privacy_tier: {privacy_tier}\n"
+            "code_path: ~/Documents/CoCo/Codesktop/sample\nstatus: active\n"
             "---\n\n"
             f"# {project_slug}\n\n"
-            "- [[specs/calc]]\n"
-            "- [[../handoffs/CURRENT]]\n"
+            "- [[pitfalls/README]]\n"
+            "- [[handoffs/CURRENT]]\n"
         ),
-        f"{DIR_PROJECTS}/{project_slug}/wiki/specs/calc.md": (
+        f"{DIR_PROJECTS}/{project_slug}/pitfalls/README.md": (
             "---\n"
-            "summary: Calculator specification.\n"
+            "summary: Calculator pitfalls.\n"
             "read_when:\n"
-            "  - Checking calc spec\n"
-            "status: official\n"
+            "  - Checking calc pitfalls\n"
             "---\n\n"
-            "# Calc Spec\n\n- AC-CALC-001: Exact sum.\n- AC-CALC-002: Negative inputs.\n"
+            "# Calculator Pitfalls\n\n- Check negative inputs.\n"
         ),
-        f"{DIR_PROJECTS}/{project_slug}/inbox/AGENTS.md": "---\nsummary: Project inbox.\nread_when:\n  - Inbox\n---\n\n# Inbox\n",
-        f"{DIR_ARCHIVE}/AGENTS.md": "---\nsummary: Archive.\nread_when:\n  - Archive\n---\n\n# Archive\n",
-        f"{DIR_ATTACHMENTS}/AGENTS.md": "---\nsummary: Attachments.\nread_when:\n  - Attachments\n---\n\n# Attachments\n",
     }
     for rel, content in files.items():
         target = vault_root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
     (vault_root / DIR_INBOX / "quick-captures").mkdir(parents=True, exist_ok=True)
+    for folder in (DIR_INBOX + "/proposals", DIR_ARCHIVE, DIR_ATTACHMENTS,
+                   f"{DIR_PROJECTS}/{project_slug}/inbox", f"{DIR_PROJECTS}/{project_slug}/pitfalls",
+                   f"{DIR_PROJECTS}/{project_slug}/adr"):
+        (vault_root / folder).mkdir(parents=True, exist_ok=True)
     (vault_root / DIR_PROJECTS / project_slug / "handoffs" / "archive").mkdir(
         parents=True, exist_ok=True
     )
@@ -758,6 +747,8 @@ def test_cli_and_mcp_error_envelope_parity(tmp_path: Path) -> None:
     prohibited_model = f"{_PROHIBITED_MARKERS[1]}-9-test"
 
     error_cases: list[tuple[str, dict[str, Any], str]] = [
+        ("contract.freeze", {**_contract_payload(sb), "specs_authority": "vault"},
+         "SPEC_AUTHORITY_INVALID"),
         (
             "project.init",
             {

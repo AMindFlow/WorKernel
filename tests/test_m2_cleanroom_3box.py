@@ -1,7 +1,7 @@
 """Red-team & property tests for M2 thin contract freeze and 3-box cleanroom referee.
 
 Covers:
-- WK-CLEAN-001: Deterministic contract.freeze under specs_authority="repo" and "vault",
+- WK-CLEAN-001: Deterministic contract.freeze under specs_authority="repo" and rejection of other authorities,
   missing AC-ID rejection (SPEC_AC_NOT_FOUND), disjoint owned_paths_by_track enforcement
   (OWNED_PATHS_OVERLAP + Hypothesis property test), frozen public_tests_manifest snapshot
   isolation, and static validate_oracle_manifest finite-DSL gates
@@ -326,42 +326,51 @@ def test_freeze_contract_repo_authority_deterministic_and_snapshots_public_tests
     assert c3["contract_oid"] != c1["contract_oid"]
 
 
-def test_freeze_contract_vault_authority_snapshots_spec_sha256(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+@pytest.mark.parametrize("authority", ["vault", "unknown"])
+@pytest.mark.parametrize("with_vault", [True, False])
+def test_freeze_contract_rejects_non_repo_authority(tmp_path, monkeypatch, authority, with_vault):
     _isolate_env(monkeypatch, tmp_path)
-    project_root, vault_project_dir, public_tests_dir = _seed_project(tmp_path, vault_specs=True)
-    assert vault_project_dir is not None
+    project_root, vault_project_dir, public_tests_dir = _seed_project(tmp_path, vault_specs=with_vault)
+    with pytest.raises(WorKernelError) as exc:
+        freeze_contract(
+            project_root, specs_authority=authority,
+            target_ac_ids=["AC-CALC-001"], owned_paths_by_track=_default_owned_paths(),
+            public_schema=_default_public_schema(), public_tests_dir=public_tests_dir,
+            vault_project_dir=vault_project_dir,
+        )
+    assert exc.value.code == "SPEC_AUTHORITY_INVALID"
+    assert exc.value.message == "Coding projects store authoritative specifications in repo docs/specs"
 
-    c1 = freeze_contract(
-        project_root,
-        specs_authority="vault",
-        target_ac_ids=["AC-CALC-001", "AC-CALC-002"],
-        owned_paths_by_track=_default_owned_paths(),
-        public_schema=_default_public_schema(),
-        public_tests_dir=public_tests_dir,
-        vault_project_dir=vault_project_dir,
-    )
-    sha1 = _assert_sha256_hex(c1["spec_sha256"])
 
-    # Mutating vault wiki/specs/ MUST change spec_sha256 & contract_oid on next freeze.
-    spec_file = vault_project_dir / "wiki" / "specs" / "calc.md"
-    spec_file.write_text(
-        spec_file.read_text(encoding="utf-8") + "\n- Clarified overflow behavior.\n",
-        encoding="utf-8",
-    )
-    c2 = freeze_contract(
-        project_root,
-        specs_authority="vault",
-        target_ac_ids=["AC-CALC-001", "AC-CALC-002"],
-        owned_paths_by_track=_default_owned_paths(),
-        public_schema=_default_public_schema(),
-        public_tests_dir=public_tests_dir,
-        vault_project_dir=vault_project_dir,
-    )
-    assert _assert_sha256_hex(c2["spec_sha256"]) != sha1
-    assert c2["contract_oid"] != c1["contract_oid"]
+def test_freeze_contract_repo_ignores_legacy_vault_argument(tmp_path):
+    project_root, _, public_tests_dir = _seed_project(tmp_path)
+    legacy = tmp_path / "legacy-vault"
+    legacy.mkdir()
+    (legacy / "README.md").write_text("Legacy vault documentation", encoding="utf-8")
+    options = dict(specs_authority="repo", target_ac_ids=["AC-CALC-001"],
+                   owned_paths_by_track=_default_owned_paths(), public_schema=_default_public_schema(),
+                   public_tests_dir=public_tests_dir)
+    assert freeze_contract(project_root, **options, vault_project_dir=legacy) == freeze_contract(project_root, **options)
+
+
+@pytest.mark.parametrize("link_directory", [True, False])
+def test_freeze_contract_rejects_external_spec_symlinks(tmp_path, link_directory):
+    project_root = tmp_path / "repo"
+    (project_root / "docs").mkdir(parents=True)
+    outside = tmp_path / "legacy-vault"
+    outside.mkdir()
+    (outside / "calc.md").write_text("# AC-CALC-001", encoding="utf-8")
+    specs = project_root / "docs" / "specs"
+    if link_directory:
+        specs.symlink_to(outside, target_is_directory=True)
+    else:
+        specs.mkdir()
+        (specs / "calc.md").symlink_to(outside / "calc.md")
+    with pytest.raises(WorKernelError) as exc:
+        freeze_contract(project_root, specs_authority="repo", target_ac_ids=["AC-CALC-001"],
+                        owned_paths_by_track=_default_owned_paths(),
+                        public_schema=_default_public_schema())
+    assert exc.value.code == "SPEC_AUTHORITY_INVALID"
 
 
 def test_freeze_contract_rejects_missing_ac_id(

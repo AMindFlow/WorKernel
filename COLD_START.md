@@ -121,7 +121,7 @@ CoCo ensures an attached project's Cloud (`cloud-ok`) or Local (`LOCAL_ONLY`) Kn
    - Auto-discovers `project_slug`, `privacy_tier`, and the active Vault root from `<repo>/manakit.toml` (falling back to `~/.agents/.coco/config.json`).
    - Supports `action="index"` (3-hop entry points + bounded `<=20`-line frontmatter previews), `action="list"`, and `action="read"`, while hard-blocking `_workernel/`, `quick-captures/`, `99 - 📎 Attachments/`, `90 - 📦 Archive/`, symlinks, and any cross-project or `LOCAL_ONLY -> cloud` access.
 2. **Git-Excluded Workspace-Local Read-Only Mirror (`.coco-context/`)**:
-   - `manakit attach` automatically runs `manakit context sync` to export a bounded 3-hop read-only snapshot of the active Vault (`AGENTS.md`, `10 - 🧠 Global/00-Index.md` + linked global docs, `20 - 🚀 Projects/<slug>/{AGENTS.md, wiki/**, handoffs/CURRENT.md}`) into `<repo>/.coco-context/INDEX.md`.
+   - `manakit attach` automatically runs `manakit context sync` to export a bounded 3-hop read-only snapshot of the active Vault (`AGENTS.md`, `10 - 🧠 Global/README.md` + linked global docs, `20 - 🚀 Projects/<slug>/{README.md, pitfalls/README.md, linked pitfalls/**, linked adr/**, handoffs/CURRENT.md}`) into `<repo>/.coco-context/INDEX.md`.
    - Automatically adds `.coco-context/` to `<git_dir>/info/exclude` (never tracked by Git, never mutates `.gitignore`), so **Codex CLI**, **Codex Desktop**, and **AGY CLI** can read `.coco-context/INDEX.md` directly inside the workspace even when MCP is disabled or no `--add-dir` flag is passed.
    - Protected as read-only (`0444` files + `manakit hook-guard` blocks direct writes to `.coco-context/`). Refresh anytime with `manakit context sync --repo <repo>`.
 3. **Always-On Harness Boot Discovery**:

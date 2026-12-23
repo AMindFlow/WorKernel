@@ -12,13 +12,14 @@ from pathlib import Path
 
 from workernel.errors import WorKernelError
 from workernel.fence.home_layout import (
+    configured_cloud_vault_path, configured_local_private_vault_path,
     paths_overlap, resolve_workspace_paths, validate_private_vault_location,
 )
 from workernel.vault.atomic_publish import _open_directory
+from workernel.vault.knowledge_paths import denied_knowledge_path as _denied
 
 _GLOBAL = "10 - 🧠 Global"
 _PROJECTS = "20 - 🚀 Projects"
-_DENIED = {"_workernel", ".git", "99 - 📎 attachments", "90 - 📦 archive", "quick-captures"}
 _LIMIT = 256 * 1024
 _LIST_LIMIT = 100
 _FIELDS = ("summary", "read_when", "status", "privacy_tier")
@@ -38,24 +39,17 @@ def _parts(value):
     return parts
 
 
-def _denied(parts):
-    folded = tuple(part.casefold() for part in parts)
-    return (any(part in _DENIED for part in folded)
-            or any(pair == ("00 - 📪 inbox", "quick-captures")
-                   for pair in zip(folded, folded[1:])))
-
-
 def _scope(parts, slug, tier):
     if _denied(parts):
         return None
-    if parts == ("AGENTS.md",) or (parts == ("Dashboard.md",) and tier == "cloud-ok"):
+    if parts in (("AGENTS.md",), ("Dashboard.md",)):
         return "global"
     if parts[-1].endswith(".md"):
         if len(parts) >= 2 and parts[0] == _GLOBAL:
             return "global"
         if slug is not None and parts[:2] == (_PROJECTS, slug):
-            if parts[2:] == ("AGENTS.md",) or (
-                    len(parts) >= 4 and parts[2] in ("wiki", "handoffs", "inbox")):
+            if parts[2:] == ("README.md",) or (
+                    len(parts) >= 4 and parts[2] in ("pitfalls", "adr", "handoffs", "inbox")):
                 return "project"
     return None
 
@@ -165,25 +159,28 @@ def _validate_root_not_rebased(root, authoritative_roots):
             raise WorKernelError("PATH_SCOPE_VIOLATION", "Vault root cannot rebase inside an existing Vault")
 
 
-def _active_root(tier, config, paths, vault_root, cloud_vault_path, local_private_vault_path):
-    cloud_paths = [paths["vault_path"], *(
+def _active_root(tier, config, paths, vault_root, cloud_vault_path, local_private_vault_path, coco_home):
+    cloud_paths = [paths["vault_path"], configured_cloud_vault_path(coco_home), *(
         _absolute(path) for path in (cloud_vault_path, config.get("vault_path")) if path is not None)]
-    private_paths = [paths["local_private_vault_path"], *(
+    private_paths = [paths["local_private_vault_path"], configured_local_private_vault_path(coco_home), *(
         _absolute(path) for path in (local_private_vault_path, config.get("local_private_vault_path"))
         if path is not None)]
     if tier == "LOCAL_ONLY":
+        if (vault_root is not None and local_private_vault_path is not None
+                and _absolute(vault_root).resolve() != _absolute(local_private_vault_path).resolve()):
+            raise WorKernelError("PRIVACY_TIER_CONFLICT", "Requested private Vault roots disagree")
         root = _absolute(next(path for path in (
             local_private_vault_path, vault_root, config.get("local_private_vault_path"),
             paths["local_private_vault_path"]) if path is not None))
-        _validate_root_not_rebased(root, (*cloud_paths, *private_paths))
         if any(paths_overlap(root, cloud) for cloud in cloud_paths):
             raise WorKernelError("PRIVACY_TIER_CONFLICT", "Private and cloud Vault paths overlap")
+        _validate_root_not_rebased(root, (*cloud_paths, *private_paths))
         return validate_private_vault_location(root, error_code="PRIVACY_TIER_CONFLICT")
     root = _absolute(next(path for path in (
         vault_root, cloud_vault_path, config.get("vault_path"), paths["vault_path"]) if path is not None))
-    _validate_root_not_rebased(root, (*cloud_paths, *private_paths))
     if any(paths_overlap(root, private) for private in private_paths):
         raise WorKernelError("PRIVACY_TIER_CONFLICT", "Cloud Vault overlaps a private Vault path")
+    _validate_root_not_rebased(root, (*cloud_paths, *private_paths))
     return root
 
 
@@ -213,22 +210,47 @@ def _read_when(value):
     return [_scalar(cleaned)] if cleaned else []
 
 
-def _frontmatter(lines):
+def _frontmatter(lines, *, expected_privacy_tier=None):
     normalized = [line.rstrip("\r\n") for line in lines]
     if not normalized or normalized[0].strip() != "---":
         return {}, 0
-    end = next((i for i in range(1, min(20, len(normalized))) if normalized[i].strip() == "---"), None)
+    # The preview budget must not hide a conflicting privacy declaration.
+    limit = len(normalized) if expected_privacy_tier is not None else min(20, len(normalized))
+    end = next((i for i in range(1, limit) if
+                (normalized[i].rstrip() if expected_privacy_tier is not None else normalized[i].strip()) == "---"), None)
     if end is None:
         return {}, 0
     fields = {}
     in_read_when = False
+    block_indent = None
     for line in normalized[1:end]:
-        match = re.match(r"^([a-z_]+):\s*(.*)$", line)
+        indent = len(line) - len(line.lstrip(" "))
+        if block_indent is not None:
+            if not line.strip() or indent > block_indent:
+                continue
+            block_indent = None
+        if expected_privacy_tier is not None and line.lstrip().startswith(("{", "?", "&", "*", "!", "%")):
+            raise WorKernelError("PRIVACY_TIER_CONFLICT", "Project privacy declarations require block frontmatter")
+        match = re.match(r"""^(?:([a-z_]+)|("(?:\\.|[^"\\])*")|('(?:''|[^'])*'))\s*:\s*(.*)$""",
+                         line.lstrip() if expected_privacy_tier is not None else line)
         if match:
-            key, value = match.groups()
+            bare, double_quoted, single_quoted, value = match.groups()
+            key = bare or _scalar(double_quoted or single_quoted)
+            if expected_privacy_tier is not None and double_quoted and key == double_quoted:
+                raise WorKernelError("PRIVACY_TIER_CONFLICT", "Unsupported quoted privacy declaration key")
+            value_no_comment = re.split(r"\s+#", value.strip(), maxsplit=1)[0].strip()
+            if re.fullmatch(r"[|>][+-]?[1-9]?|[|>][1-9]?[+-]?", value_no_comment):
+                in_read_when = False
+                block_indent = indent
+                if key == "privacy_tier" and expected_privacy_tier is not None:
+                    raise WorKernelError("PRIVACY_TIER_CONFLICT", "Project privacy tier cannot use a block scalar")
+                continue
             in_read_when = key == "read_when"
             if key in _FIELDS:
                 fields[key] = _read_when(value) if in_read_when else _scalar(value)
+                if (key == "privacy_tier" and expected_privacy_tier is not None
+                        and fields[key] != expected_privacy_tier):
+                    raise WorKernelError("PRIVACY_TIER_CONFLICT", "Project document privacy tier disagrees")
         elif in_read_when and (match := re.match(r"^\s*-\s+(.*)$", line)):
             fields["read_when"].append(_scalar(match[1]))
         elif line.strip() and not line.lstrip().startswith("#"):
@@ -310,7 +332,11 @@ def read_vault_knowledge(*, action="index", repo_root=None, vault_root=None,
             raise WorKernelError("PATH_SCOPE_VIOLATION", "Invalid project slug")
     try:
         paths = resolve_workspace_paths(coco_home=coco_home)
-        root = _active_root(tier, config, paths, vault_root, cloud_vault_path, local_private_vault_path)
+        root = _active_root(tier, config, paths, vault_root, cloud_vault_path, local_private_vault_path, coco_home)
+    except WorKernelError as exc:
+        if tier == "LOCAL_ONLY" and exc.code == "FORBIDDEN_VAULT_PATH":
+            raise WorKernelError("PRIVACY_TIER_CONFLICT", exc.message) from exc
+        raise
     except RuntimeError as exc:
         raise WorKernelError("PATH_SCOPE_VIOLATION", "Cannot resolve Vault paths") from exc
     result = {"action": action, "active_vault_root": str(root),
@@ -318,15 +344,14 @@ def read_vault_knowledge(*, action="index", repo_root=None, vault_root=None,
               "project_slug": slug, "privacy_tier": tier}
     with _directory(root) as fd:
         if slug is not None:
-            try:
-                project_agents = _read_relative(fd, (_PROJECTS, slug, "AGENTS.md"))
-            except WorKernelError as exc:
-                if exc.code != "VAULT_NOT_FOUND":
-                    raise
-            else:
-                declared_tier = _frontmatter(project_agents.splitlines())[0].get("privacy_tier")
-                if declared_tier is not None and declared_tier != tier:
-                    raise WorKernelError("PRIVACY_TIER_CONFLICT", "Project AGENTS.md privacy tier disagrees")
+            for parts in ((_PROJECTS, slug, "README.md"), (_PROJECTS, slug, "handoffs", "CURRENT.md")):
+                try:
+                    project_doc = _read_relative(fd, parts)
+                except WorKernelError as exc:
+                    if exc.code != "VAULT_NOT_FOUND":
+                        raise
+                else:
+                    _frontmatter(project_doc.splitlines(), expected_privacy_tier=tier)
         if action == "read":
             parts = _parts(rel_path)
             if _scope(parts, slug, tier) is None:
@@ -339,32 +364,32 @@ def read_vault_knowledge(*, action="index", repo_root=None, vault_root=None,
                     "content": "".join(selected[:max_lines]), "line_count": min(len(selected), max_lines),
                     "truncated": len(selected) > max_lines}
 
-        entry_paths = [("AGENTS.md",)]
-        if tier == "cloud-ok":
-            entry_paths.append(("Dashboard.md",))
+        entry_paths = [("AGENTS.md",), ("Dashboard.md",), (_GLOBAL, "README.md")]
         if slug is not None:
-            entry_paths.append((_PROJECTS, slug, "AGENTS.md"))
+            entry_paths.extend(((_PROJECTS, slug, "README.md"),
+                                (_PROJECTS, slug, "pitfalls", "README.md"),
+                                (_PROJECTS, slug, "handoffs", "CURRENT.md")))
         entries = [entry for parts in entry_paths if (entry := _entry(fd, parts, missing=True)) is not None]
 
         def docs(kind, include_entry_points=False):
-            if include_entry_points:
-                yield from (entry for entry in entries if entry["exists"]
-                            and _scope(tuple(entry["rel_path"].split("/")), slug, tier) == kind)
             if kind == "global":
+                if include_entry_points:
+                    yield from (entry for entry in entries if entry["exists"]
+                                and entry["rel_path"] in ("AGENTS.md", "Dashboard.md"))
                 yield from _markdown(fd, (_GLOBAL,), slug, tier)
             elif slug is not None:
-                for folder in ("wiki", "handoffs", "inbox"):
+                project_readme = _entry(fd, (_PROJECTS, slug, "README.md"))
+                if project_readme is not None:
+                    yield project_readme
+                for folder in ("pitfalls", "adr", "handoffs", "inbox"):
                     yield from _markdown(fd, (_PROJECTS, slug, folder), slug, tier)
 
         if action == "index":
-            routing = [(_GLOBAL, "00-Index.md")]
-            if slug is not None:
-                routing.extend(((_PROJECTS, slug, "wiki", "README.md"),
-                                (_PROJECTS, slug, "handoffs", "CURRENT.md")))
-            entries.extend(entry for parts in routing if (entry := _entry(fd, parts, missing=True)) is not None)
+            if config.get("specs_authority", "repo") != "repo":
+                raise WorKernelError("SPEC_AUTHORITY_INVALID", "Coding projects store authoritative specifications in repo docs/specs")
             global_docs, global_truncated = _bounded(docs("global"))
             project_docs, project_truncated = _bounded(docs("project"))
-            return {**result, "specs_authority": config.get("specs_authority", "repo"),
+            return {**result, "specs_authority": "repo",
                     "entry_points": entries, "global_docs": global_docs, "project_docs": project_docs,
                     "truncated": global_truncated or project_truncated}
         kinds = ("global", "project") if scope == "all" else (scope,)

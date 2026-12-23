@@ -13,6 +13,7 @@ import tomllib
 import pytest
 
 from workernel.vault.reader import read_vault_knowledge
+from workernel.vault.propose import propose_vault_note
 from workernel.interfaces.setup_ops import register_host_mcp
 
 
@@ -83,35 +84,38 @@ def vaults(tmp_path, monkeypatch):
     allowed = {
         'AGENTS.md': 'ROOT',
         'Dashboard.md': 'DASHBOARD',
-        f'{GLOBAL}/00-Index.md': 'GLOBAL_INDEX',
+        f'{GLOBAL}/README.md': 'GLOBAL_INDEX',
         f'{GLOBAL}/standards/preference.md': 'GLOBAL_PREFERENCE',
-        f'{PROJECT}/AGENTS.md': 'PROJECT',
-        f'{PROJECT}/wiki/README.md': 'WIKI',
-        f'{PROJECT}/wiki/adr/design.md': 'ADR',
+        f'{PROJECT}/README.md': 'PROJECT',
+        f'{PROJECT}/pitfalls/README.md': 'PITFALLS',
+        f'{PROJECT}/pitfalls/macos-seatbelt.md': 'DOMAIN',
+        f'{PROJECT}/adr/design.md': 'ADR',
         f'{PROJECT}/handoffs/CURRENT.md': 'HANDOFF',
         f'{PROJECT}/inbox/proposal.md': 'INBOX',
     }
     for path, label in allowed.items():
-        write(cloud, path, note('CLOUD_' + label, tier='cloud-ok' if path == f'{PROJECT}/AGENTS.md' else None))
-        if path != 'Dashboard.md':
-            write(local, path, note('LOCAL_' + label, tier='LOCAL_ONLY' if path == f'{PROJECT}/AGENTS.md' else None))
-    # A private Dashboard must still remain outside the allowed local surface.
-    write(local, 'Dashboard.md', note('PRIVATE_DASHBOARD_DENIED'))
+        for vault, prefix, tier in ((cloud, 'CLOUD_', 'cloud-ok'), (local, 'LOCAL_', 'LOCAL_ONLY')):
+            declared_tier = tier if path in (f'{PROJECT}/README.md', f'{PROJECT}/handoffs/CURRENT.md') else None
+            write(vault, path, note(prefix + label, tier=declared_tier))
     forbidden = [
-        f'{OTHER}/wiki/secret.md',
+        f'{OTHER}/pitfalls/secret.md',
+        f'{PROJECT}/wiki/README.md', f'{PROJECT}/AGENTS.md',
+        f'{PROJECT}/handoffs/archive/old.md', f'{PROJECT}/specs/old.md',
         f'{PROJECT}/_workernel/secret.md',
         '00 - 📪 Inbox/quick-captures/secret.md',
         '.obsidian/settings.md',
-        f'{PROJECT}/wiki/binary.txt',
+        f'{PROJECT}/pitfalls/binary.txt',
         '90 - 📦 Archive/secret.md',
         '99 - 📎 Attachments/secret.md',
     ]
     for path in forbidden:
-        write(cloud, path, note('DENIED_CONTENT_' + str(forbidden.index(path))))
+        for vault in (cloud, local):
+            write(vault, path, note('DENIED_CONTENT_' + str(forbidden.index(path))))
     outside = write(tmp_path, 'outside/secret.md', note('OUTSIDE_CONTENT'))
-    (cloud / f'{PROJECT}/wiki/symlink.md').symlink_to(outside)
-    (cloud / f'{PROJECT}/wiki/symlink-directory').symlink_to(outside.parent, target_is_directory=True)
-    (cloud / f'{PROJECT}/wiki/inside-link.md').symlink_to(cloud / f'{PROJECT}/wiki/README.md')
+    for vault in (cloud, local):
+        (vault / f'{PROJECT}/pitfalls/symlink.md').symlink_to(outside)
+        (vault / f'{PROJECT}/pitfalls/symlink-directory').symlink_to(outside.parent, target_is_directory=True)
+        (vault / f'{PROJECT}/pitfalls/inside-link.md').symlink_to(vault / f'{PROJECT}/pitfalls/README.md')
     repo = tmp_path / 'repo'
     # The repository's binding is an authority for selecting the current project.
     write(repo, 'manakit.toml', 'project_slug = "accept-sample"\nprivacy_tier = "cloud-ok"\nspecs_authority = "repo"\n')
@@ -126,49 +130,60 @@ def read_with(vaults, **kwargs):
     return read_vault_knowledge(**(defaults | kwargs))
 
 
-def test_knowledge_index_list_read_and_no_mutation(vaults):
-    root, cloud, _, _, _, allowed, forbidden, _ = vaults
+@pytest.mark.parametrize("tier,prefix", [("cloud-ok", "CLOUD"), ("LOCAL_ONLY", "LOCAL")])
+def test_knowledge_index_list_read_and_no_mutation(vaults, tier, prefix):
+    root, cloud, local, _, _, allowed, forbidden, _ = vaults
+    active = cloud if tier == "cloud-ok" else local
     before = snapshot(root)
-    index = read_with(vaults, action='index')
+    index = read_with(vaults, action='index', privacy_tier=tier)
     assert index['action'] == 'index'
-    assert Path(index['active_vault_root']).resolve() == cloud.resolve()
+    assert Path(index['active_vault_root']).resolve() == active.resolve()
     assert index['project_slug'] == 'accept-sample'
-    assert index['privacy_tier'] == 'cloud-ok'
+    assert index['privacy_tier'] == tier
     entries = [*index['entry_points'], *index['global_docs'], *index['project_docs']]
     actual = {entry['rel_path'] for entry in entries if entry['exists']}
-    assert set(allowed) <= actual
+    assert set(allowed) == actual
+    assert index['specs_authority'] == 'repo'
+    assert {entry['rel_path'] for entry in index['entry_points']} == {
+        'AGENTS.md', 'Dashboard.md', f'{GLOBAL}/README.md', f'{PROJECT}/README.md',
+        f'{PROJECT}/pitfalls/README.md', f'{PROJECT}/handoffs/CURRENT.md',
+    }
     assert not actual.intersection(forbidden)
-    wiki = next(entry for entry in entries if entry['rel_path'] == f'{PROJECT}/wiki/README.md')
-    assert wiki['summary'] == 'CLOUD_WIKI'
-    assert wiki['read_when'] == ['Acceptance lookup']
-    assert wiki['status'] == 'active'
-    assert wiki['frontmatter_lines'] == 6
+    pitfalls = next(entry for entry in entries if entry['rel_path'] == f'{PROJECT}/pitfalls/README.md')
+    assert pitfalls['summary'] == f'{prefix}_PITFALLS'
+    assert pitfalls['read_when'] == ['Acceptance lookup']
+    assert pitfalls['status'] == 'active'
+    assert pitfalls['frontmatter_lines'] == 6
     assert index['truncated'] is False
-    listing = read_with(vaults, action='list', scope='all')
+    listing = read_with(vaults, action='list', scope='all', privacy_tier=tier)
     assert listing['scope'] == 'all'
     paths = {entry['rel_path'] for entry in listing['docs'] if entry['exists']}
     assert paths == set(allowed)
+    assert len(listing['docs']) == len(paths)
     assert listing['truncated'] is False
     for rel_path, label in allowed.items():
-        result = read_with(vaults, action='read', rel_path=rel_path)
+        result = read_with(vaults, action='read', rel_path=rel_path, privacy_tier=tier)
         assert result['rel_path'] == rel_path
-        assert f'BODY_CLOUD_{label}' in result['content']
-        assert result['privacy_tier'] == 'cloud-ok'
+        assert f'BODY_{prefix}_{label}' in result['content']
+        assert result['privacy_tier'] == tier
         assert result['truncated'] is False
     assert snapshot(root) == before
 
 
 @pytest.mark.parametrize('path', [
-    f'{OTHER}/wiki/secret.md', f'{PROJECT}/_workernel/secret.md',
+    f'{OTHER}/pitfalls/secret.md', f'{PROJECT}/_workernel/secret.md',
+    f'{PROJECT}/wiki/README.md', f'{PROJECT}/AGENTS.md',
+    f'{PROJECT}/handoffs/archive/old.md', f'{PROJECT}/specs/old.md',
     '00 - 📪 Inbox/quick-captures/secret.md', '.obsidian/settings.md',
-    f'{PROJECT}/wiki/binary.txt', '90 - 📦 Archive/secret.md',
-    '99 - 📎 Attachments/secret.md', f'{PROJECT}/wiki/symlink.md',
-    f'{PROJECT}/wiki/inside-link.md', f'{PROJECT}/wiki/symlink-directory/secret.md',
-    f'{PROJECT}/wiki/../../../outside/secret.md',
-    f'{PROJECT}/wiki/../wiki/README.md',
+    f'{PROJECT}/pitfalls/binary.txt', '90 - 📦 Archive/secret.md',
+    '99 - 📎 Attachments/secret.md', f'{PROJECT}/pitfalls/symlink.md',
+    f'{PROJECT}/pitfalls/inside-link.md', f'{PROJECT}/pitfalls/symlink-directory/secret.md',
+    f'{PROJECT}/pitfalls/../../../outside/secret.md',
+    f'{PROJECT}/pitfalls/../pitfalls/README.md',
 ])
-def test_knowledge_read_scope_denials(vaults, path):
-    error(lambda: read_with(vaults, action='read', rel_path=path), 'PATH_SCOPE_VIOLATION')
+@pytest.mark.parametrize("tier", ["cloud-ok", "LOCAL_ONLY"])
+def test_knowledge_read_scope_denials(vaults, path, tier):
+    error(lambda: read_with(vaults, action='read', rel_path=path, privacy_tier=tier), 'PATH_SCOPE_VIOLATION')
 
 
 def test_knowledge_absolute_path_denial(vaults):
@@ -179,18 +194,129 @@ def test_knowledge_absolute_path_denial(vaults):
 def test_knowledge_active_privacy_separation_and_repo_conflict(vaults):
     root, cloud, local, coco, repo, _, _, _ = vaults
     before = snapshot(root)
-    private = read_with(vaults, action='read', privacy_tier='LOCAL_ONLY', rel_path=f'{PROJECT}/wiki/README.md')
+    private = read_with(vaults, action='read', privacy_tier='LOCAL_ONLY', rel_path=f'{PROJECT}/pitfalls/README.md')
     assert Path(private['active_vault_root']).resolve() == local.resolve()
-    assert 'BODY_LOCAL_WIKI' in private['content']
+    assert 'BODY_LOCAL_PITFALLS' in private['content']
     index = read_with(vaults, action='index', privacy_tier='LOCAL_ONLY')
-    assert 'DASHBOARD' not in json.dumps(index)
+    assert 'LOCAL_DASHBOARD' in json.dumps(index)
     assert 'CLOUD_' not in json.dumps(index)
-    error(lambda: read_with(vaults, action='read', privacy_tier='LOCAL_ONLY', rel_path='Dashboard.md'), 'PATH_SCOPE_VIOLATION')
     error(lambda: read_with(vaults, action='index', repo_root=str(repo), privacy_tier='LOCAL_ONLY'), 'PRIVACY_TIER_CONFLICT')
     assert snapshot(root) == before
-    # A conflicting declaration in the bound project's AGENTS.md must fail closed.
-    write(cloud, f'{PROJECT}/AGENTS.md', note('WRONG_TIER', tier='LOCAL_ONLY'))
-    error(lambda: read_vault_knowledge(action='index', repo_root=str(repo), coco_home=str(coco)), 'PRIVACY_TIER_CONFLICT')
+
+@pytest.mark.parametrize("relative", ["README.md", "handoffs/CURRENT.md"])
+@pytest.mark.parametrize("tier", ["cloud-ok", "LOCAL_ONLY"])
+@pytest.mark.parametrize("padding", [0, 20])
+def test_knowledge_project_declaration_mismatch(vaults, relative, tier, padding):
+    root, cloud, local, *_ = vaults
+    vault = cloud if tier == "cloud-ok" else local
+    other_tier = "LOCAL_ONLY" if tier == "cloud-ok" else "cloud-ok"
+    content = note('WRONG_TIER', tier=other_tier).replace('privacy_tier:', '# padding\n' * padding + 'privacy_tier:')
+    write(vault, f'{PROJECT}/{relative}', content)
+    before = snapshot(root)
+    for action in ('index', 'list', 'read'):
+        error(lambda: read_with(vaults, action=action, privacy_tier=tier, rel_path='AGENTS.md'),
+              'PRIVACY_TIER_CONFLICT')
+    assert snapshot(root) == before
+
+
+@pytest.mark.parametrize("binding", [
+    '"privacy_tier": LOCAL_ONLY', "'privacy_tier': LOCAL_ONLY",
+    "privacy_tier : LOCAL_ONLY", "  privacy_tier: LOCAL_ONLY",
+    "{privacy_tier: LOCAL_ONLY}", r'"privacy\u005ftier": LOCAL_ONLY',
+    "summary: |\n  ---\nprivacy_tier: LOCAL_ONLY",
+    "&root {privacy_tier: LOCAL_ONLY}",
+])
+def test_knowledge_rejects_noncanonical_conflicting_privacy_keys(vaults, binding):
+    _, cloud, *_ = vaults
+    write(cloud, f'{PROJECT}/README.md', f"---\n{binding}\n---\n")
+    error(lambda: read_with(vaults), "PRIVACY_TIER_CONFLICT")
+
+
+def test_knowledge_rejects_configured_cloud_private_overlap(vaults):
+    root, cloud, _, coco, *_ = vaults
+    write(coco, "config.json", json.dumps({"vault_path": str(cloud),
+                                           "local_private_vault_path": str(cloud / "private")}))
+    before = snapshot(root)
+    error(lambda: read_vault_knowledge(coco_home=coco, privacy_tier="LOCAL_ONLY"),
+          "PRIVACY_TIER_CONFLICT")
+    assert snapshot(root) == before
+
+
+def test_knowledge_index_rejects_legacy_spec_authority(vaults):
+    root, _, _, _, repo, *_ = vaults
+    contract = repo / "manakit.toml"
+    contract.write_text(contract.read_text().replace('specs_authority = "repo"', 'specs_authority = "vault"'))
+    before = snapshot(root)
+    error(lambda: read_with(vaults, repo_root=repo), "SPEC_AUTHORITY_INVALID")
+    assert snapshot(root) == before
+
+
+@pytest.mark.parametrize("scope", ["global", "project"])
+@pytest.mark.parametrize("explicit", [True, False])
+def test_local_only_proposal_configured_root_and_cloud_firewall(tmp_path, scope, explicit):
+    workspace = tmp_path / "workspace"
+    cloud = workspace / "Cloud"
+    local = workspace / "Vault"
+    explicit_cloud = tmp_path / "other-cloud"
+    coco = tmp_path / "coco"
+    write(coco, "config.json", json.dumps({"workspace_home": str(workspace)}))
+    write(cloud, "sentinel.md", "cloud untouched")
+    write(explicit_cloud, "sentinel.md", "other cloud untouched")
+    payload = dict(project_slug="sample", scope=scope, slug="local-note", action="create",
+                   suggested_target="pitfalls/macos.md", summary="Local note",
+                   read_when=["Working on macOS"], body="# Local memory",
+                   source_harness="codex", source_device="test", privacy_tier="LOCAL_ONLY",
+                   coco_home=coco)
+    before = snapshot(tmp_path)
+    for cloud_root in (cloud, explicit_cloud):
+        for bad in (cloud_root, cloud_root / "nested", cloud_root.parent):
+            error(lambda: propose_vault_note(**payload, vault_root=bad,
+                                             cloud_vault_path=explicit_cloud),
+                  "PRIVACY_TIER_CONFLICT")
+    error(lambda: propose_vault_note(**payload, vault_root=cloud, local_private_vault_path=local),
+          "PRIVACY_TIER_CONFLICT")
+    error(lambda: propose_vault_note(**payload, cloud_vault_path=local),
+          "PRIVACY_TIER_CONFLICT")
+    assert snapshot(tmp_path) == before
+    assert not local.exists()
+    routing = {"cloud_vault_path": explicit_cloud} if explicit else {}
+    result = propose_vault_note(**payload, **routing)
+    parent = local / ("00 - 📪 Inbox/proposals" if scope == "global"
+                      else f"{PROJECTS}/sample/inbox")
+    path = parent / "local-note.md"
+    original = path.read_bytes()
+    inode = path.stat().st_ino
+    assert Path(result["proposal_path"]) == path
+    assert b"# Local memory" in original
+    error(lambda: propose_vault_note(**(payload | {"body": "Revised note"}),
+                                     **routing), "VAULT_IMMUTABLE_CONFLICT")
+    assert path.read_bytes() == original and path.stat().st_ino == inode
+    assert list(parent.iterdir()) == [path]
+    assert not (workspace / "Codesktop").exists()
+    assert not (workspace / "Cleanroom").exists()
+    assert snapshot(cloud) == {"sentinel.md": before["workspace/Cloud/sentinel.md"]}
+    assert snapshot(explicit_cloud) == {"sentinel.md": before["other-cloud/sentinel.md"]}
+
+
+def test_workspace_rebase_preserves_configured_cloud_firewall(tmp_path, monkeypatch):
+    original = tmp_path / "original"
+    effective = tmp_path / "effective"
+    coco = tmp_path / "coco"
+    cloud = original / "Cloud"
+    write(coco, "config.json", json.dumps({"workspace_home": str(original), "vault_path": str(cloud)}))
+    write(cloud, "sentinel.md", "cloud untouched")
+    monkeypatch.setenv("COCO_WORKSPACE_HOME", str(effective))
+    before = snapshot(tmp_path)
+    for root in (cloud, effective / "Cloud"):
+        error(lambda: propose_vault_note(project_slug="sample", scope="global", slug="local-note",
+                                         action="create", suggested_target="10 - 🧠 Global/README.md",
+                                         summary="Local note", read_when=["Working locally"], body="# Local",
+                                         source_harness="codex", source_device="test",
+                                         privacy_tier="LOCAL_ONLY", coco_home=coco, vault_root=root),
+              "PRIVACY_TIER_CONFLICT")
+        error(lambda: read_vault_knowledge(coco_home=coco, privacy_tier="LOCAL_ONLY", vault_root=root),
+              "PRIVACY_TIER_CONFLICT")
+    assert snapshot(tmp_path) == before
 
 
 def test_knowledge_missing_private_root_does_not_create_it(vaults):
@@ -198,7 +324,7 @@ def test_knowledge_missing_private_root_does_not_create_it(vaults):
     missing = root / 'first-time' / 'Vault'
     before = snapshot(root)
     for action in ('index', 'list', 'read'):
-        kwargs = {'rel_path': f'{PROJECT}/wiki/README.md'} if action == 'read' else {}
+        kwargs = {'rel_path': f'{PROJECT}/pitfalls/README.md'} if action == 'read' else {}
         error(lambda: read_with(vaults, action=action, privacy_tier='LOCAL_ONLY',
                                 local_private_vault_path=str(missing), **kwargs), 'VAULT_NOT_FOUND')
     assert not missing.parent.exists()
@@ -207,7 +333,7 @@ def test_knowledge_missing_private_root_does_not_create_it(vaults):
 
 def test_knowledge_line_limits_and_preview_bounds(vaults):
     _, cloud, *_ = vaults
-    long_path = f'{PROJECT}/wiki/long.md'
+    long_path = f'{PROJECT}/pitfalls/long.md'
     lines = [f'LINE_{number:04}' for number in range(1, 601)]
     write(cloud, long_path, '\n'.join(lines) + '\n')
     for count in (1, 500):
@@ -217,11 +343,11 @@ def test_knowledge_line_limits_and_preview_bounds(vaults):
         assert result['truncated'] is True
     for count in (0, 501, -1):
         error(lambda: read_with(vaults, action='read', rel_path=long_path, max_lines=count))
-    big_path = f'{PROJECT}/wiki/oversize.md'
+    big_path = f'{PROJECT}/pitfalls/oversize.md'
     write(cloud, big_path, 'x' * (256 * 1024 + 1))
     error(lambda: read_with(vaults, action='read', rel_path=big_path))
-    at_limit = f'{PROJECT}/wiki/limit.md'
-    beyond_limit = f'{PROJECT}/wiki/beyond-limit.md'
+    at_limit = f'{PROJECT}/pitfalls/limit.md'
+    beyond_limit = f'{PROJECT}/pitfalls/beyond-limit.md'
     for path, padding, summary in ((at_limit, 17, 'HEADER_VALID'), (beyond_limit, 18, 'HEADER_BEYOND_LIMIT')):
         # opener + summary + N one-line YAML comments + closer = 20 or 21 lines.
         header = ['---', f'summary: {summary}', *['# padding'] * padding, '---']
@@ -333,14 +459,14 @@ def test_host_registration_denies_symlink(host_fixture, host, relative_path, sym
 def test_knowledge_caps_and_nested_scope_fences(vaults):
     _, cloud, _, _, _, _, _, outside = vaults
     for number in range(101):
-        write(cloud, f'{PROJECT}/wiki/notes/{number:03}.md', note(str(number)))
-    for path in (f'{PROJECT}/wiki/_workernel/private.md',
-                 f'{GLOBAL}/.git/secret.md', f'{PROJECT}/wiki/99 - 📎 Attachments/file.md'):
+        write(cloud, f'{PROJECT}/pitfalls/notes/{number:03}.md', note(str(number)))
+    for path in (f'{PROJECT}/pitfalls/_workernel/private.md',
+                 f'{GLOBAL}/.git/secret.md', f'{PROJECT}/pitfalls/99 - 📎 Attachments/file.md'):
         write(cloud, path, note('DENIED_NESTED'))
         error(lambda: read_with(vaults, action='read', rel_path=path), 'PATH_SCOPE_VIOLATION')
-    fifo = cloud / PROJECT / 'wiki/pipe.md'
+    fifo = cloud / PROJECT / 'pitfalls/pipe.md'
     os.mkfifo(fifo)
-    linked = cloud / PROJECT / 'wiki/hardlink.md'
+    linked = cloud / PROJECT / 'pitfalls/hardlink.md'
     os.link(outside, linked)
     for path in (fifo, linked):
         error(lambda: read_with(vaults, action='read', rel_path=str(path.relative_to(cloud))),
@@ -420,3 +546,31 @@ def test_repo_bound_vault_paths_resolve_relative_to_repo(vaults):
     result = read_vault_knowledge(repo_root=repo, coco_home=coco, action='read', rel_path='AGENTS.md')
     assert result['active_vault_root'] == str(root)
     assert 'BODY_REPO_BOUND' in result['content']
+
+
+def test_cross_review_vault_v2_rebase_firewall_and_block_scalar_frontmatter(vaults, monkeypatch):
+    from workernel.vault.ledger import resolve_project_vault_root
+
+    tmp, cloud, local, coco, repo, *_ = vaults
+    rebased = tmp / 'rebased-workspace'
+    monkeypatch.setenv('COCO_WORKSPACE_HOME', str(rebased))
+    # 1. Under COCO_WORKSPACE_HOME rebasing, cloud-ok still blocks targeting stored private Vault or rebasing into stored vaults.
+    error(lambda: read_vault_knowledge(
+        coco_home=coco, privacy_tier='cloud-ok', vault_root=str(local),
+        action='index', project_slug='accept-sample'), 'PRIVACY_TIER_CONFLICT')
+    error(lambda: read_vault_knowledge(
+        coco_home=coco, privacy_tier='cloud-ok', vault_root=str(cloud / '20 - 🚀 Projects/other-project'),
+        action='index', project_slug='accept-sample'), 'PATH_SCOPE_VIOLATION')
+    error(lambda: resolve_project_vault_root(
+        'cloud-ok', cloud_vault_path=str(local), coco_home=coco), 'PRIVACY_TIER_CONFLICT')
+    # 2. Conflicting vault_root vs local_private_vault_path under LOCAL_ONLY fails closed.
+    error(lambda: read_vault_knowledge(
+        coco_home=coco, privacy_tier='LOCAL_ONLY', vault_root=str(cloud),
+        local_private_vault_path=str(local), action='index', project_slug='accept-sample'),
+          'PRIVACY_TIER_CONFLICT')
+    # 3. Indented example inside a YAML block scalar does not trigger false PRIVACY_TIER_CONFLICT.
+    monkeypatch.delenv('COCO_WORKSPACE_HOME', raising=False)
+    write(cloud, f'{PROJECT}/README.md',
+          '---\nprivacy_tier: cloud-ok\nsummary: |\n  example:\n  privacy_tier: LOCAL_ONLY\n---\n# Hub\n')
+    res = read_with(vaults, action='read', rel_path=f'{PROJECT}/README.md')
+    assert '# Hub' in res['content']

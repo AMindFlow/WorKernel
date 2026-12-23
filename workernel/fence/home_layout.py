@@ -129,6 +129,23 @@ def _expand(value, key):
     return Path(os.path.abspath(Path(value).expanduser()))
 
 
+def configured_cloud_vault_path(coco_home=None) -> Path:
+    """Resolve the stored cloud root before runtime workspace rebasing."""
+    config = _read_config(resolve_coco_home(coco_home))
+    workspace = _expand(config.get("workspace_home", Path.home() / "Documents/CoCo"), "workspace_home")
+    return _expand(config.get("vault_path", workspace / _WORKSPACE_LEAVES["vault_path"]), "vault_path")
+
+
+def configured_local_private_vault_path(coco_home=None) -> Path:
+    """Resolve the stored local private root before runtime workspace rebasing."""
+    config = _read_config(resolve_coco_home(coco_home))
+    workspace = _expand(config.get("workspace_home", Path.home() / "Documents/CoCo"), "workspace_home")
+    return _expand(
+        config.get("local_private_vault_path", workspace / _WORKSPACE_LEAVES["local_private_vault_path"]),
+        "local_private_vault_path",
+    )
+
+
 def _workspace_paths(config, workspace_home=None, **overrides):
     stored = _expand(config.get("workspace_home", Path.home() / "Documents/CoCo"), "workspace_home")
     selected = workspace_home if workspace_home is not None else os.environ.get("COCO_WORKSPACE_HOME") or stored

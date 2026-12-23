@@ -257,32 +257,25 @@ def _write_executable_script(path: Path, body: str) -> Path:
 def _seed_fallback_vault(vault_root: Path, project_slug: str) -> Path:
     """Fallback minimal vault used ONLY when manakit binary is absent on GitHub Actions CI."""
     files = {
-        "AGENTS.md": "# Vault Root Protocol\n\n- [[10 - 🧠 Global/00-Index]]\n",
+        "AGENTS.md": "# Vault Root Protocol\n\n- [[10 - 🧠 Global/README]]\n",
         "Dashboard.md": (
             "# Dashboard\n\n"
-            f"- [[{DIR_GLOBAL}/00-Index]]\n"
-            f"- [[{DIR_PROJECTS}/{project_slug}/wiki/README]]\n"
+            f"- [[{DIR_GLOBAL}/README]]\n"
+            f"- [[{DIR_PROJECTS}/{project_slug}/README]]\n"
         ),
-        f"{DIR_INBOX}/AGENTS.md": "---\nsummary: Inbox.\nread_when:\n  - Inbox\n---\n\n# Inbox\n",
-        f"{DIR_INBOX}/proposals/AGENTS.md": "---\nsummary: Proposals.\nread_when:\n  - Proposals\n---\n\n# Proposals\n",
-        f"{DIR_GLOBAL}/AGENTS.md": "---\nsummary: Global.\nread_when:\n  - Global\n---\n\n# Global\n",
-        f"{DIR_GLOBAL}/00-Index.md": "---\nsummary: Global index.\n---\n\n# Global Index\n",
-        f"{DIR_PROJECTS}/AGENTS.md": "---\nsummary: Projects.\nread_when:\n  - Projects\n---\n\n# Projects\n",
-        f"{DIR_PROJECTS}/{project_slug}/AGENTS.md": (
-            f"---\nsummary: Project {project_slug}.\nread_when:\n  - Opening {project_slug}\n---\n\n"
-            f"# {project_slug}\n\n- **隐私等级**：`cloud-ok`\n"
+        f"{DIR_GLOBAL}/README.md": "---\nsummary: Global index.\n---\n\n# Global Index\n",
+        f"{DIR_PROJECTS}/{project_slug}/README.md": (
+            f"---\nsummary: Hub for {project_slug}.\nprivacy_tier: cloud-ok\ncode_path: ~/Documents/CoCo/Codesktop/sample\nstatus: active\n---\n\n# {project_slug}\n\n- [[handoffs/CURRENT]]\n"
         ),
-        f"{DIR_PROJECTS}/{project_slug}/wiki/README.md": (
-            f"---\nsummary: Hub for {project_slug}.\n---\n\n# {project_slug}\n\n- [[../handoffs/CURRENT]]\n"
-        ),
-        f"{DIR_PROJECTS}/{project_slug}/inbox/AGENTS.md": "---\nsummary: Project inbox.\nread_when:\n  - Inbox\n---\n\n# Inbox\n",
-        f"{DIR_ARCHIVE}/AGENTS.md": "---\nsummary: Archive.\nread_when:\n  - Archive\n---\n\n# Archive\n",
-        f"{DIR_ATTACHMENTS}/AGENTS.md": "---\nsummary: Attachments.\nread_when:\n  - Attachments\n---\n\n# Attachments\n",
     }
     for rel, content in files.items():
         target = vault_root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
+    for folder in (DIR_INBOX + "/proposals", DIR_ARCHIVE, DIR_ATTACHMENTS,
+                   f"{DIR_PROJECTS}/{project_slug}/inbox", f"{DIR_PROJECTS}/{project_slug}/pitfalls",
+                   f"{DIR_PROJECTS}/{project_slug}/adr"):
+        (vault_root / folder).mkdir(parents=True, exist_ok=True)
     (vault_root / DIR_PROJECTS / project_slug / "handoffs" / "archive").mkdir(
         parents=True, exist_ok=True
     )
