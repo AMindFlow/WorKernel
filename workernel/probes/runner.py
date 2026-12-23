@@ -50,7 +50,7 @@ def probe_continuous_clock():
 
 def probe_lazy_vault(*, coco_home=None, workspace_home=None):
     ws = resolve_workspace_paths(coco_home=coco_home, workspace_home=workspace_home)
-    paths = [ws["local_private_vault_path"], Path.home() / "Vault-Local-Private"]
+    paths = [ws["local_private_vault_path"]]
     reports = []
     for path in paths:
         try:

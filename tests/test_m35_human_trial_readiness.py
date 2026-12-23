@@ -25,7 +25,7 @@ Covers all M3.5 spike acceptance criteria (strictly black-box against spike spec
   `LOCAL_ONLY` isolation + `PRIVACY_TIER_CONFLICT`, and strict `INVALID_PAYLOAD`).
 
 All tests run strictly inside isolated `/tmp` directories, NEVER touch real user
-Vaults, NEVER create `~/Documents/CoCo/Vault` or `~/Vault-Local-Private`, and
+Vaults, NEVER pre-create `~/Documents/CoCo/Vault`, and
 NEVER trigger interactive macOS Touch ID or password popups.
 """
 
@@ -231,12 +231,9 @@ def _isolated_env(
     return env
 
 
-def _assert_no_lazy_or_legacy_private_vault(fake_home: Path) -> None:
+def _assert_no_lazy_private_vault(fake_home: Path) -> None:
     assert not (fake_home / "Documents" / "CoCo" / "Vault").exists(), (
         "Lazy local_private_vault_path must NOT be pre-created"
-    )
-    assert not (fake_home / "Vault-Local-Private").exists(), (
-        "Deprecated ~/Vault-Local-Private must NEVER be created"
     )
 
 
@@ -1022,7 +1019,7 @@ def test_wp1_wave_dispatch_materialization_holdout_context_broker_proxy_hook_sta
     finally:
         tracked_pids |= _collect_tracked_pids(sb["coco_home"])
         _kill_pids_quietly(tracked_pids)
-        _assert_no_lazy_or_legacy_private_vault(sb["fake_home"])
+        _assert_no_lazy_private_vault(sb["fake_home"])
 
 
 def test_wp1_wave_dispatch_backward_compat_unmaterialized_when_bare_repo_empty(
@@ -1070,7 +1067,7 @@ def test_wp1_wave_dispatch_backward_compat_unmaterialized_when_bare_repo_empty(
     att = _find_attempt(res, "att-empty-1")
     materialized_flag = res.get("materialized") if "materialized" in res else att.get("materialized")
     assert materialized_flag is False, f"Expected materialized=False for empty bare repo, got {res!r}"
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 def test_wp1_coco_context_tamper_before_seal_fails_with_path_scope_violation(
@@ -1148,7 +1145,7 @@ def test_wp1_coco_context_tamper_before_seal_fails_with_path_scope_violation(
     finally:
         tracked_pids |= _collect_tracked_pids(sb["coco_home"])
         _kill_pids_quietly(tracked_pids)
-        _assert_no_lazy_or_legacy_private_vault(sb["fake_home"])
+        _assert_no_lazy_private_vault(sb["fake_home"])
 
 
 @pytest.mark.os_unboxed
@@ -1264,7 +1261,7 @@ def test_wp1_managed_worker_in_coalition_seatbelt_room_wait_and_seal(
     finally:
         tracked_pids |= _collect_tracked_pids(sb["coco_home"])
         _kill_pids_quietly(tracked_pids)
-        _assert_no_lazy_or_legacy_private_vault(sb["fake_home"])
+        _assert_no_lazy_private_vault(sb["fake_home"])
 
 
 def test_wp1_worker_driver_mitnc_rejection_always_enforced(
@@ -1320,7 +1317,7 @@ def test_wp1_worker_driver_mitnc_rejection_always_enforced(
             assert is_err is True and mcp_resp["ok"] is False
             assert mcp_resp["error_code"] == "UNSUPPORTED_PROVIDER_MITNC"
 
-    _assert_no_lazy_or_legacy_private_vault(sb["fake_home"])
+    _assert_no_lazy_private_vault(sb["fake_home"])
 
 
 @pytest.mark.os_unboxed
@@ -1487,7 +1484,7 @@ def test_wp1_worker_driver_codex_and_agy_argv_construction(
     finally:
         tracked_pids |= _collect_tracked_pids(sb["coco_home"])
         _kill_pids_quietly(tracked_pids)
-        _assert_no_lazy_or_legacy_private_vault(sb["fake_home"])
+        _assert_no_lazy_private_vault(sb["fake_home"])
 
 
 # ---------------------------------------------------------------------------
@@ -1643,7 +1640,7 @@ def test_wp3_approval_sign_absent_from_mcp_and_service_dispatch(tmp_path: Path) 
     assert exc.value.code == "HARDWARE_INTERACTION_REQUIRED"
     assert (time.monotonic() - start) < 15.0
 
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 def test_wp3_approval_sign_non_tty_fails_closed_without_popup(tmp_path: Path) -> None:
@@ -1695,7 +1692,7 @@ def test_wp3_approval_sign_non_tty_fails_closed_without_popup(tmp_path: Path) ->
     assert not approvals_dir.exists() or not list(approvals_dir.glob("AP-*.json")), (
         "Failed non-TTY approval.sign must write ZERO AP-*.json files"
     )
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 def test_wp3_approval_sign_test_signer_roundtrip_and_dual_repo_verify(tmp_path: Path) -> None:
@@ -1886,7 +1883,7 @@ def test_wp3_approval_sign_test_signer_roundtrip_and_dual_repo_verify(tmp_path: 
     assert json.loads(proc_missing_ev.stdout)["ok"] is False
     assert set(ap_path.parent.glob("AP-*.json")) == ap_files_before
 
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 def test_wp3_enclave_bridge_swift_supports_probe_and_verify_human_presence() -> None:
@@ -2059,7 +2056,7 @@ def test_wp4_mcp_tools_list_all_13_ops_and_recursive_schema_audit(tmp_path: Path
     for op in ("wave.status", "wave.wait"):
         assert "wave_id" in by_name[op]["inputSchema"]["properties"]
 
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 @pytest.mark.parametrize("via_shell_script", [False, True])
@@ -2144,7 +2141,7 @@ def test_wp4_local_bin_installer_isolated_offline_install_and_entrypoints(
             combined = (p_chk.stdout + p_chk.stderr).strip()
             assert combined, f"{user_bin} {flag} produced empty output"
 
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 # ---------------------------------------------------------------------------
@@ -2326,7 +2323,7 @@ def test_wp5_vault_propose_cli_and_mcp_global_and_project_strict_vault_check(
             f"stdout={mk_proc.stdout}\nstderr={mk_proc.stderr}"
         )
 
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 def test_wp5_vault_propose_blocks_secret_and_holdout_leakage(tmp_path: Path) -> None:
@@ -2404,7 +2401,7 @@ def test_wp5_vault_propose_blocks_secret_and_holdout_leakage(tmp_path: Path) -> 
     assert set(inbox_dir.iterdir()) == before_files, (
         f"Blocked proposals MUST write zero files (including tmp files): {set(inbox_dir.iterdir()) - before_files}"
     )
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 def test_wp5_vault_propose_local_only_privacy_isolation_and_global_conflict(
@@ -2496,7 +2493,7 @@ def test_wp5_vault_propose_local_only_privacy_isolation_and_global_conflict(
         if p.is_file()
     }
     assert cloud_after == cloud_before, "LOCAL_ONLY proposal MUST NOT modify cloud Vault!"
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 def test_wp5_vault_propose_rejects_invalid_payload_and_frontmatter_budget(
@@ -2570,4 +2567,4 @@ def test_wp5_vault_propose_rejects_invalid_payload_and_frontmatter_budget(
             )
 
     assert set(inbox_dir.iterdir()) == before_files, "Invalid payloads MUST write ZERO files"
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)

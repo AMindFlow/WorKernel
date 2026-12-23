@@ -58,7 +58,6 @@ def _env(home: Path, coco_home: Path) -> dict[str, str]:
 
 def _assert_lazy_clean(home: Path) -> None:
     assert not (home / "Documents" / "CoCo").exists()
-    assert not (home / "Vault-Local-Private").exists()
 
 
 def _run_cli(args: list[str], env: dict[str, str], timeout: int = 120) -> tuple[int, dict, str]:
@@ -92,9 +91,9 @@ def test_setup_status_validate_apply_and_lazy_non_creation(tmp_path: Path) -> No
     assert not coco_home.exists()
     _assert_lazy_clean(home)
 
-    # 2. Validation rejects deprecated path, cloud-synced private vault, overlap, and prohibited provider.
+    # 2. Validation rejects cloud-synced private Vault paths, overlap, and prohibited providers.
     for bad_payload, expected_code in [
-        ({"workspace_home": str(home / "Vault-Local-Private")}, "FORBIDDEN_VAULT_PATH"),
+        ({"workspace_home": str(home / "Dropbox" / "CoCo")}, "FORBIDDEN_VAULT_PATH"),
         (
             {
                 "workspace_home": str(root / "ws"),

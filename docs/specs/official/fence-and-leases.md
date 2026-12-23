@@ -5,7 +5,7 @@
 ## WK-FENCE-001 `~/.agents/.coco/`（`0700`）控制面防软链初始化与按需惰性隐私库
 
 - **要求** `COCO_HOME`（默认 `~/.agents/.coco`）为隐藏控制面，目录描述符逐段拒绝软链，根目录、`credentials/`、`workernel/` 均为 `0700`，初始化仅创建这些目录与 `config.json`。`repos/boxes/sealed/rooms/runtime/fenced/tmp` 按需创建并锁定 `0700`；仅移除旧版 `holdout-store/restricted-evidence/git-indices/cleanroom` 中空且非软链的目录，保留非空遗留数据。Git 洁净视图、封存索引及审批临时文件统一置于 `workernel/tmp/` 并在使用后清理。
-- **工作区路径** 仅配置 `workspace_home`（默认 `~/Documents/CoCo`）及 `vault_path`、`local_private_vault_path`、`codesktop_dir`、`cleanroom_dir`（默认分别由其派生 `Cloud/Vault/Codesktop/Cleanroom`）。显式路径优先，工作区根优先级为显式参数、非空 `COCO_WORKSPACE_HOME`、配置、默认值；根切换时保留已自定义子路径并重新派生原默认路径。初始化和解析均不创建工作区目录。禁止旧版 `~/Vault-Local-Private` 及子路径、Cloud/Vault 相互包含（大小写不敏感）；`reviewer_routing` 仅允许 MITNC-1.0 批准的跨家模型。
+- **工作区路径** 仅配置 `workspace_home`（默认 `~/Documents/CoCo`）及 `vault_path`、`local_private_vault_path`、`codesktop_dir`、`cleanroom_dir`（默认分别由其派生 `Cloud/Vault/Codesktop/Cleanroom`）。显式路径优先，工作区根优先级为显式参数、非空 `COCO_WORKSPACE_HOME`、配置、默认值；根切换时保留已自定义子路径并重新派生原默认路径。初始化和解析均不创建工作区目录。禁止私有 Vault 使用云同步路径或带同步客户端标记的目录，禁止 Cloud/Vault 相互包含（大小写不敏感）；`reviewer_routing` 仅允许 MITNC-1.0 批准的跨家模型。
 - **来源** [AMindFlow/WorKernel#1](https://github.com/AMindFlow/WorKernel/issues/1) · M1 · [v2.2.1 立项规格](../../requirements/sources/coco_workernel_design_v2.2.1.md) 第 2.4、2.5 部分。
 - **验收** 单元测试验证软链 `COCO_HOME` 被拒绝、目录权限 `0700`、旧空目录清理与非空保留、工作区路径动态派生且未被预建、未获批准的评审路由项被拒。
 

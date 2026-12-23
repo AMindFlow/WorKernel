@@ -956,7 +956,7 @@ struct WorkspaceTabView: View {
             )
             derivedRow(
                 label: "Vault 本地隐私库",
-                hint: "仅 LOCAL_ONLY 项目按需创建；严禁指向云盘或 ~/Vault-Local-Private",
+                hint: "仅 LOCAL_ONLY 项目按需创建；严禁指向云盘或与主库重叠",
                 key: "local_private_vault_path",
                 value: $vm.localPrivateVaultPath,
                 leaf: "Vault"

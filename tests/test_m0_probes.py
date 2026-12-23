@@ -126,38 +126,30 @@ def test_lazy_vault_path_and_non_creation(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(clean_home))
 
     isolated_probe = probe_lazy_vault()
-    assert isolated_probe["local_private_vault_path"].endswith("Documents/CoCo/Vault")
-    assert "Vault-Local-Private" not in isolated_probe["local_private_vault_path"]
+    isolated_vault = clean_home / "Documents" / "CoCo" / "Vault"
+    assert isolated_probe["local_private_vault_path"] == str(isolated_vault)
+    assert isolated_probe["paths"] == [{"path": str(isolated_vault), "exists": False}]
     assert isolated_probe["status"] == "pass"
     assert isolated_probe["neither_precreated"] is True
-    assert _exists_nofollow(clean_home / "Documents" / "CoCo" / "Vault") is False
-    assert _exists_nofollow(clean_home / "Vault-Local-Private") is False
+    assert _exists_nofollow(isolated_vault) is False
 
     monkeypatch.undo()
 
     default_vault = Path.home() / "Documents" / "CoCo" / "Vault"
-    legacy_vault = Path.home() / "Vault-Local-Private"
     before_default = _exists_nofollow(default_vault)
-    before_legacy = _exists_nofollow(legacy_vault)
 
     result = probe_lazy_vault()
     assert result["local_private_vault_path"].endswith("Documents/CoCo/Vault")
-    assert "Vault-Local-Private" not in result["local_private_vault_path"]
     assert result["status"] in ("pass", "measured")
     assert _exists_nofollow(default_vault) == before_default
-    assert _exists_nofollow(legacy_vault) == before_legacy
 
     report = run_doctor()
     assert report["schema_version"] == 1
     doctor_vault = report["platform"]["lazy_local_private_vault"]
     assert doctor_vault["local_private_vault_path"].endswith("Documents/CoCo/Vault")
-    assert "Vault-Local-Private" not in doctor_vault["local_private_vault_path"]
     assert _exists_nofollow(default_vault) == before_default
-    assert _exists_nofollow(legacy_vault) == before_legacy
     if before_default is False:
         assert _exists_nofollow(default_vault) is False
-    if before_legacy is False:
-        assert _exists_nofollow(legacy_vault) is False
 
 
 # 4. APFS renameatx_np(RENAME_EXCL) no-clobber & 16-worker concurrency race
@@ -361,9 +353,7 @@ def test_admission_matrix_empty_evidence_fails_closed_independently():
 # 9. CLI `workernel doctor --json`
 def test_cli_doctor_json_emits_valid_schema_and_keeps_vault_uncreated(capsys):
     default_vault = Path.home() / "Documents" / "CoCo" / "Vault"
-    legacy_vault = Path.home() / "Vault-Local-Private"
     before_default = _exists_nofollow(default_vault)
-    before_legacy = _exists_nofollow(legacy_vault)
 
     rc = cli_main(["doctor", "--json"])
     assert rc == 0
@@ -400,11 +390,8 @@ def test_cli_doctor_json_emits_valid_schema_and_keeps_vault_uncreated(capsys):
         assert entry["track_a_auto_upgrade"] is True
 
     assert _exists_nofollow(default_vault) == before_default
-    assert _exists_nofollow(legacy_vault) == before_legacy
     if before_default is False:
         assert _exists_nofollow(default_vault) is False
-    if before_legacy is False:
-        assert _exists_nofollow(legacy_vault) is False
 
 
 # 10. Host-level OS probe test (Seatbelt nesting, symlink/openat, Secure Enclave / LA)

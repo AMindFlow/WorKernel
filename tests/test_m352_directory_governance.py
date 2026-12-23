@@ -93,7 +93,7 @@ def test_workspace_resolution_and_customization(layout, monkeypatch):
     assert resolve_workspace_paths(workspace_home=alternate, vault_path=alternate / "Cloud")["vault_path"] == alternate / "Cloud"
     assert not any(path.exists() for path in (workspace, runtime, explicit, custom, alternate))
     for bad in (str(custom), str(custom / "nested"), str(custom.parent),
-                str(custom).upper(), str(Path.home() / "VAULT-local-private/sub")):
+                str(custom).upper()):
         with pytest.raises(WorKernelError) as exc:
             init_coco_home(config_overrides={"local_private_vault_path": bad})
         assert exc.value.code == "FORBIDDEN_VAULT_PATH"
@@ -407,9 +407,9 @@ def test_cross_review_regressions_cloud_sync_readonly_cleanup_and_on_demand_dirs
     cfg = init_coco_home(config_overrides={"workspace_home": ws})
     assert cfg["workspace_home"] == str(ws)
 
-    # 2. cloud-ok rejects ~/Vault-Local-Private.
+    # 2. cloud-ok rejects a case-insensitive overlap with the configured private Vault.
     with pytest.raises(WorKernelError) as exc:
-        resolve_project_vault_root("cloud-ok", cloud_vault_path=Path.home() / "Vault-Local-Private", coco_home=coco)
+        resolve_project_vault_root("cloud-ok", cloud_vault_path=ws / "VAULT", coco_home=coco)
     assert exc.value.code == "PRIVACY_TIER_CONFLICT"
 
     # 3. Read-only (0500) populated subdirectories inside cleanroom_run_dir and prune_cleanroom clean up safely.

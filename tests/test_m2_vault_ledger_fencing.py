@@ -11,7 +11,7 @@ Covers:
   and 24-thread concurrent collision test (strictly 1 winner, 23 conflicts, 0 clobber).
 - WK-VAULT-002 / WK-VAULT-003 (VaultLedger & Lazy LOCAL_ONLY): resolve_project_vault_root
   PRIVACY_TIER_CONFLICT, cloud-ok zero-creation of local_private_vault_path, LOCAL_ONLY
-  rejection of cloud-sync paths & ~/Vault-Local-Private, lazy on-demand creation, 0 bytes
+  rejection of cloud-sync and overlapping Vault paths, lazy on-demand creation, 0 bytes
   written to cloud_vault_path; verify_local_integrity CORRUPT_HASH_MISMATCH &
   MISSING_PUBLIC_EVIDENCE & CURRENT.md conflict resilience; render_current_md archiving
   and strict validation via check_vault.py + manakit vault check --strict &
@@ -602,7 +602,6 @@ def test_resolve_project_vault_root_lazy_local_only_and_privacy_conflict_gates(
     )
     assert Path(resolved_cloud).resolve() == cloud_vault.resolve()
     assert not lazy_private.exists(), "cloud-ok MUST NOT create local_private_vault_path"
-    assert not (fake_home / "Vault-Local-Private").exists()
 
     # 2. PRIVACY_TIER_CONFLICT between repo_privacy_tier and vault_privacy_tier.
     for repo_t, vault_t in (("LOCAL_ONLY", "cloud-ok"), ("cloud-ok", "LOCAL_ONLY")):
@@ -617,10 +616,8 @@ def test_resolve_project_vault_root_lazy_local_only_and_privacy_conflict_gates(
             )
         assert exc_conf.value.code == "PRIVACY_TIER_CONFLICT"
 
-    # 3. LOCAL_ONLY rejects ~/Vault-Local-Private and cloud-sync paths!
+    # 3. LOCAL_ONLY rejects cloud-sync and overlapping Vault paths.
     forbidden_private_paths = [
-        fake_home / "Vault-Local-Private",
-        fake_home / "Vault-Local-Private" / "sub",
         tmp_path / "Google Drive" / "PrivateVault",
         tmp_path / "Library" / "CloudStorage" / "GoogleDrive-me" / "Vault",
         tmp_path / "iCloud Drive" / "Vault",
@@ -635,7 +632,7 @@ def test_resolve_project_vault_root_lazy_local_only_and_privacy_conflict_gates(
                 coco_home=coco_home,
                 local_private_vault_path=bad_path,
             )
-        assert not (fake_home / "Vault-Local-Private").exists()
+        assert not lazy_private.exists()
 
     # 4. LOCAL_ONLY lazily creates local_private_vault_path on demand and writes 0 bytes to cloud_vault.
     assert not lazy_private.exists()

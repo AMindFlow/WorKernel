@@ -166,12 +166,7 @@ def paths_overlap(left, right):
 def validate_private_vault_location(path, *, error_code="FORBIDDEN_VAULT_PATH"):
     raw = Path(path).expanduser().absolute()
     resolved = raw.resolve()
-    legacy = Path.home() / "Vault-Local-Private"
-    forbidden = {str(legacy).casefold(), str(legacy.resolve()).casefold()}
     for candidate in (raw, resolved):
-        text = str(candidate).casefold()
-        if any(text == root or text.startswith(root + os.sep) for root in forbidden):
-            raise WorKernelError(error_code, "Reserved private vault path is not permitted")
         if any(any(name in part.casefold() for name in _SYNC_NAMES) for part in candidate.parts):
             raise WorKernelError(error_code, "Private Vault cannot use a cloud-sync path")
         for ancestor in (candidate, *candidate.parents):
@@ -189,11 +184,6 @@ def validate_private_vault_location(path, *, error_code="FORBIDDEN_VAULT_PATH"):
 
 
 def _validate_workspace_paths(paths):
-    legacy = _normalized(Path.home() / "Vault-Local-Private")
-    raw_legacy = Path(str(Path.home() / "Vault-Local-Private").casefold())
-    for path in paths.values():
-        if _normalized(path).is_relative_to(legacy) or Path(str(path).casefold()).is_relative_to(raw_legacy):
-            raise WorKernelError("FORBIDDEN_VAULT_PATH", "Reserved private vault path is not permitted")
     validate_private_vault_location(paths["local_private_vault_path"], error_code="FORBIDDEN_VAULT_PATH")
     if paths_overlap(paths["local_private_vault_path"], paths["vault_path"]):
         raise WorKernelError("FORBIDDEN_VAULT_PATH", "Private and cloud Vault paths overlap")
