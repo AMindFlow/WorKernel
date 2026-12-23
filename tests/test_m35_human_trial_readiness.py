@@ -293,45 +293,26 @@ def _seed_minimal_vault(
 ) -> Path:
     """Create a minimal 00~99 Obsidian Vault passing `manakit vault check --strict`."""
     files: dict[str, str] = {
-        "AGENTS.md": "# Vault Root Protocol\n\n- [[10 - 🧠 Global/00-Index]]\n",
+        "AGENTS.md": "# Vault Root Protocol\n\n- [[10 - 🧠 Global/README]]\n",
         "Dashboard.md": (
             "# Dashboard\n\n"
-            f"- [[{DIR_GLOBAL}/00-Index]]\n"
-            f"- [[{DIR_PROJECTS}/{project_slug}/wiki/README]]\n"
+            f"- [[{DIR_GLOBAL}/README]]\n"
+            f"- [[{DIR_PROJECTS}/{project_slug}/README]]\n"
         ),
-        f"{DIR_INBOX}/AGENTS.md": (
-            "---\nsummary: Global inbox rules.\nread_when:\n  - Inbox intake\n---\n\n# Inbox\n"
-        ),
-        f"{DIR_INBOX}/proposals/AGENTS.md": (
-            "---\nsummary: Global proposals.\nread_when:\n  - Submitting a global proposal\n---\n\n# Proposals\n"
-        ),
-        f"{DIR_GLOBAL}/AGENTS.md": (
-            "---\nsummary: Global memory rules.\nread_when:\n  - Reading global rules\n---\n\n# Global\n"
-        ),
-        f"{DIR_GLOBAL}/00-Index.md": (
+        f"{DIR_GLOBAL}/README.md": (
             "---\nsummary: Global index.\n---\n\n# Global Index\n\n- [[standards/python]]\n"
         ),
         f"{DIR_GLOBAL}/standards/python.md": (
             "---\nsummary: Python standards.\nread_when:\n  - Writing Python\n---\n\n# Python\n"
         ),
-        f"{DIR_PROJECTS}/AGENTS.md": (
-            "---\nsummary: Projects index rules.\nread_when:\n  - Opening projects\n---\n\n# Projects\n"
-        ),
-        f"{DIR_PROJECTS}/{project_slug}/AGENTS.md": (
-            "---\n"
-            f"summary: Governance for {project_slug}.\n"
-            "read_when:\n"
-            f"  - Opening {project_slug}\n"
-            "---\n\n"
-            f"# {project_slug}\n\n"
-            f"- **隐私等级**：`{privacy_tier}`\n"
-        ),
-        f"{DIR_PROJECTS}/{project_slug}/wiki/README.md": (
+        f"{DIR_PROJECTS}/{project_slug}/README.md": (
             "---\n"
             f"summary: Project hub for {project_slug}.\n"
+            f"privacy_tier: {privacy_tier}\n"
+            "code_path: ~/Documents/CoCo/Codesktop/sample\nstatus: active\n"
             "---\n\n"
             f"# {project_slug}\n\n"
-            "- [[../handoffs/CURRENT]]\n"
+            "- [[handoffs/CURRENT]]\n"
         ),
         f"{DIR_PROJECTS}/{project_slug}/handoffs/CURRENT.md": (
             "---\n"
@@ -349,21 +330,16 @@ def _seed_minimal_vault(
             "## Active\n- Running M3.5 trial readiness checks.\n\n"
             "## Next\n- Verify wave orchestration and approval signing.\n"
         ),
-        f"{DIR_PROJECTS}/{project_slug}/inbox/AGENTS.md": (
-            "---\nsummary: Project inbox.\nread_when:\n  - Submitting project proposals\n---\n\n# Inbox\n"
-        ),
-        f"{DIR_ARCHIVE}/AGENTS.md": (
-            "---\nsummary: Archive rules.\nread_when:\n  - Checking archived notes\n---\n\n# Archive\n"
-        ),
-        f"{DIR_ATTACHMENTS}/AGENTS.md": (
-            "---\nsummary: Attachments rules.\nread_when:\n  - Checking attachments\n---\n\n# Attachments\n"
-        ),
     }
     for rel, content in files.items():
         target = vault_root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
     (vault_root / DIR_INBOX / "quick-captures").mkdir(parents=True, exist_ok=True)
+    for folder in (DIR_INBOX + "/proposals", DIR_ARCHIVE, DIR_ATTACHMENTS,
+                   f"{DIR_PROJECTS}/{project_slug}/inbox", f"{DIR_PROJECTS}/{project_slug}/pitfalls",
+                   f"{DIR_PROJECTS}/{project_slug}/adr"):
+        (vault_root / folder).mkdir(parents=True, exist_ok=True)
     (vault_root / DIR_PROJECTS / project_slug / "handoffs" / "archive").mkdir(
         parents=True, exist_ok=True
     )
@@ -2235,7 +2211,7 @@ def test_wp5_vault_propose_cli_and_mcp_global_and_project_strict_vault_check(
         "scope": "project",
         "slug": "pitfall-darwin-openat",
         "action": "update",
-        "suggested_target": "wiki/pitfalls.md",
+        "suggested_target": "pitfalls/runtime.md",
         "summary": "Never combine O_NOFOLLOW with O_NOFOLLOW_ANY on Darwin.",
         "read_when": ["Modifying workspace file scanners", "Debugging macOS EINVAL"],
         "body": "# Pitfall\n\nUse O_NOFOLLOW_ANY alone on Darwin 27.x.\n",
@@ -2250,7 +2226,7 @@ def test_wp5_vault_propose_cli_and_mcp_global_and_project_strict_vault_check(
         **project_payload,
         "slug": "supersede-old-adr",
         "action": "supersede",
-        "suggested_target": "wiki/adr/001-runtime.md",
+        "suggested_target": "adr/001-runtime.md",
         "summary": "Supersede initial runtime ADR with M3.5 orchestration design.",
     }
 
@@ -2375,7 +2351,7 @@ def test_wp5_vault_propose_blocks_secret_and_holdout_leakage(tmp_path: Path) -> 
                 "scope": "project",
                 "slug": f"leak-{case_slug}",
                 "action": "create",
-                "suggested_target": "wiki/pitfalls.md",
+                "suggested_target": "pitfalls/runtime.md",
                 "summary": "Leak prevention test proposal.",
                 "read_when": ["Checking security rules"],
                 "body": "# Body\n\nClean body.\n",
@@ -2404,13 +2380,10 @@ def test_wp5_vault_propose_blocks_secret_and_holdout_leakage(tmp_path: Path) -> 
     _assert_no_lazy_private_vault(fake_home)
 
 
-def test_wp5_vault_propose_local_only_privacy_isolation_and_global_conflict(
+def test_wp5_vault_propose_local_only_symmetric_privacy_isolation(
     tmp_path: Path,
 ) -> None:
-    """WK-PROP-001: `privacy_tier='LOCAL_ONLY'` + `scope='global'` is REJECTED with
-    `PRIVACY_TIER_CONFLICT`; `privacy_tier='LOCAL_ONLY'` + `scope='project'` writes ONLY
-    to isolated `local_private_vault_path`, leaving cloud Vault untouched.
-    """
+    """WK-PROP-001: both proposal scopes use the isolated private Vault."""
     root = tmp_path.resolve()
     fake_home = root / "fh"
     coco_home = root / "coco"
@@ -2429,16 +2402,16 @@ def test_wp5_vault_propose_local_only_privacy_isolation_and_global_conflict(
         if p.is_file()
     }
 
-    # 1. LOCAL_ONLY + scope="global" -> PRIVACY_TIER_CONFLICT on BOTH CLI and MCP!
-    conflict_payload = {
+    # 1. Reject explicit Cloud targets before creating the private Vault.
+    global_payload = {
         "project_slug": slug,
         "scope": "global",
         "slug": "must-not-hit-cloud",
         "action": "create",
         "suggested_target": f"{DIR_GLOBAL}/standards/python.md",
-        "summary": "Local-only global proposal must be blocked.",
+        "summary": "Local-only global proposal.",
         "read_when": ["Testing privacy boundaries"],
-        "body": "# Blocked\n\nNever sync to cloud.\n",
+        "body": "# Private\n\nNever sync to cloud.\n",
         "cloud_vault_path": str(cloud_vault),
         "local_private_vault_path": str(local_private_vault),
         "privacy_tier": "LOCAL_ONLY",
@@ -2449,25 +2422,37 @@ def test_wp5_vault_propose_local_only_privacy_isolation_and_global_conflict(
     with _McpStdioClient(coco_home, env, framing="ndjson") as mcp:
         mcp.handshake()
 
-        rc_c, cli_c, _ = _run_cli("vault.propose", coco_home, env, conflict_payload)
-        assert rc_c != 0 and cli_c["ok"] is False
-        assert cli_c["error_code"] == "PRIVACY_TIER_CONFLICT", cli_c
-
-        is_err_c, mcp_c, _ = mcp.call_tool("vault.propose", conflict_payload)
-        assert is_err_c is True and mcp_c["ok"] is False
-        assert mcp_c["error_code"] == "PRIVACY_TIER_CONFLICT", mcp_c
-
+        for scope in ("project", "global"):
+            conflict_payload = {**global_payload, "scope": scope, "local_private_vault_path": None,
+                                "vault_root": str(cloud_vault)}
+            rc_c, cli_c, _ = _run_cli("vault.propose", coco_home, env, conflict_payload)
+            assert rc_c != 0 and cli_c["error_code"] == "PRIVACY_TIER_CONFLICT"
+            is_err_c, mcp_c, _ = mcp.call_tool("vault.propose", conflict_payload)
+            assert is_err_c and mcp_c["error_code"] == "PRIVACY_TIER_CONFLICT"
+        assert not local_private_vault.exists()
+        for transport in ("cli", "mcp"):
+            payload = {**global_payload, "slug": f"local-global-{transport}"}
+            if transport == "cli":
+                rc, response, _ = _run_cli("vault.propose", coco_home, env, payload)
+                assert rc == 0
+            else:
+                is_err, response, _ = mcp.call_tool("vault.propose", payload)
+                assert not is_err
+            assert response["ok"]
+            path = local_private_vault / DIR_INBOX / "proposals" / f"local-global-{transport}.md"
+            assert path.is_file()
+            _parse_and_validate_proposal_frontmatter(path)
+            assert "Never sync to cloud." in path.read_text()
+        assert {p.name for p in (local_private_vault / DIR_INBOX / "proposals").iterdir()} == {
+            "local-global-cli.md", "local-global-mcp.md"}
         assert not (cloud_proposals_dir / "must-not-hit-cloud.md").exists()
-        assert not local_private_vault.exists(), (
-            "Blocked LOCAL_ONLY global proposal must not eagerly create local_private_vault_path"
-        )
 
         # 2. LOCAL_ONLY + scope="project" -> writes ONLY inside local_private_vault_path!
         local_cli_payload = {
-            **conflict_payload,
+            **global_payload,
             "scope": "project",
             "slug": "local-only-pitfall-cli",
-            "suggested_target": "wiki/pitfalls.md",
+            "suggested_target": "pitfalls/runtime.md",
             "summary": "Local-only pitfall stored strictly in private vault.",
         }
         rc_l, cli_l, err_l = _run_cli("vault.propose", coco_home, env, local_cli_payload)
@@ -2520,7 +2505,7 @@ def test_wp5_vault_propose_rejects_invalid_payload_and_frontmatter_budget(
         "scope": "project",
         "slug": "valid-slug",
         "action": "create",
-        "suggested_target": "wiki/pitfalls.md",
+        "suggested_target": "pitfalls/runtime.md",
         "summary": "Valid summary.",
         "read_when": ["Checking pitfall"],
         "body": "# Proposal\n\nBody text.\n",

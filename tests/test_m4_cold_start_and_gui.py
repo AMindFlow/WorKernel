@@ -361,13 +361,13 @@ def test_m4_cross_review_security_regressions(tmp_path: Path) -> None:
     repo.mkdir()
     (cloud / "90 - 📦 Archive/old").mkdir(parents=True)
     (cloud / "90 - 📦 Archive/old/AGENTS.md").write_text("# Archived Secret\n", encoding="utf-8")
-    (cloud / "20 - 🚀 Projects/proj-a/wiki/quick-captures").mkdir(parents=True)
-    (cloud / "20 - 🚀 Projects/proj-a/wiki/quick-captures/scratch.md").write_text("SCRATCH\n", encoding="utf-8")
-    (cloud / "20 - 🚀 Projects/proj-a/wiki/crlf.md").write_bytes(
+    (cloud / "20 - 🚀 Projects/proj-a/adr/quick-captures").mkdir(parents=True)
+    (cloud / "20 - 🚀 Projects/proj-a/adr/quick-captures/scratch.md").write_text("SCRATCH\n", encoding="utf-8")
+    (cloud / "20 - 🚀 Projects/proj-a/adr/crlf.md").write_bytes(
         b"---\r\nsummary: CRLF test\r\nread_when: [\"first\", \"second\"] # trailing comment\r\n---\r\nBody\r\n"
     )
-    (cloud / "20 - 🚀 Projects/proj-b/wiki").mkdir(parents=True)
-    (cloud / "20 - 🚀 Projects/proj-b/wiki/secret.md").write_text("PROJ_B\n", encoding="utf-8")
+    (cloud / "20 - 🚀 Projects/proj-b/adr").mkdir(parents=True)
+    (cloud / "20 - 🚀 Projects/proj-b/adr/secret.md").write_text("PROJ_B\n", encoding="utf-8")
     (repo / "manakit.toml").write_text(
         f'project_slug = "proj-a"\nvault_path = "{cloud}"\nprivacy_tier = "cloud-ok"\nspecs_authority = "repo"\n',
         encoding="utf-8",
@@ -391,22 +391,22 @@ def test_m4_cross_review_security_regressions(tmp_path: Path) -> None:
         "action": "read",
         "repo_root": str(repo),
         "project_slug": "proj-b",
-        "rel_path": "20 - 🚀 Projects/proj-b/wiki/secret.md",
+        "rel_path": "20 - 🚀 Projects/proj-b/adr/secret.md",
     })
     assert env_slug["ok"] is False and env_slug["error_code"] == "PATH_SCOPE_VIOLATION"
 
-    # 4. Nested quick-captures/ inside allowed wiki/ is rejected.
+    # 4. Nested quick-captures/ inside allowed adr/ is rejected.
     env_qc = svc.call("vault.read", {
         "action": "read",
         "repo_root": str(repo),
-        "rel_path": "20 - 🚀 Projects/proj-a/wiki/quick-captures/scratch.md",
+        "rel_path": "20 - 🚀 Projects/proj-a/adr/quick-captures/scratch.md",
     })
     assert env_qc["ok"] is False and env_qc["error_code"] == "PATH_SCOPE_VIOLATION"
 
     # 5. CRLF + trailing comment flow list parses cleanly in both index and read.
     read_res = read_vault_knowledge(
         action="read", repo_root=repo, coco_home=coco,
-        rel_path="20 - 🚀 Projects/proj-a/wiki/crlf.md",
+        rel_path="20 - 🚀 Projects/proj-a/adr/crlf.md",
     )
     assert read_res["frontmatter"]["read_when"] == ["first", "second"]
 

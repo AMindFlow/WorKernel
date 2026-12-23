@@ -20,6 +20,11 @@
 - **来源** [AMindFlow/WorKernel#5](https://github.com/AMindFlow/WorKernel/issues/5) · M2。
 - **验收** 双机夺权混沌测试验证旧机自锁、同 `logical_action_key` 换 `op_id` 重试 100% 拒止；`LOCAL_ONLY` 项目云端写入 0 字节且常规 `cloud-ok` 项目不创建 `local_private_vault_path`。
 
+## Vault v2 知识与上下文投影
+
+- 仅支持编码项目，权威规格位于仓库 `docs/specs/`。Cloud 和本地私有 Vault 采用对称布局：根 `AGENTS.md`、`Dashboard.md`，全局 `10 - 🧠 Global/README.md` 及其知识文档，当前项目 `README.md`、`pitfalls/<domain>.md`、`adr/`、`handoffs/CURRENT.md`、`inbox/` 与机器账本 `_workernel/`。
+- `export_coco_context` 从根 AGENTS、全局 README、项目 README、pitfalls README 及 CURRENT 投影只读上下文。按最大跳数跟随 Wikilink，仅允许进入当前项目的 pitfalls、adr 与活跃 Vault 全局知识目录，排除归档、收件箱、机器账本、附件、其他项目、软链和硬链接及敏感路径。
+
 ## 设计决定
 
 - **严格遵循 `WK-M0-003` 挂载门禁**：`atomic_publish.py` 仅放行内核支持 `renameatx_np(RENAME_EXCL)` 或 `link()+unlink()` 的挂载点，不接受非原子的 `O_CREAT|O_EXCL` 回退。

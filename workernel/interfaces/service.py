@@ -624,7 +624,7 @@ _PUBLIC_SCHEMA = _object("Declarative public input JSON Schema.", {
     "enum": _field("array", "Allowed input values.", items=_JSON),
 }, additional=True)
 _CONTRACT = _object("Frozen public verification contract.", {
-    "specs_authority": _field("string", "Authoritative specification location.", enum=["repo", "vault"]),
+    "specs_authority": _field("string", "Coding project specification authority (repo docs/specs).", enum=["repo"]),
     "frozen_specs": _object("Specification text by relative path.", {}, additional={"type": "string"}),
     "spec_sha256": _field("string", "Frozen specification digest."),
     "target_ac_ids": _strings("Acceptance criteria covered by the contract."),
@@ -678,7 +678,7 @@ _FIELDS = {key: _field("string", description) for key, description in {
     "local_private_vault_path": "Explicit local private Vault root directory.",
     "remote_url": "Git remote URL or local remote repository path.",
     "public_tests_dir": "Public tests directory to freeze.",
-    "vault_project_dir": "Vault project directory containing wiki/specs.",
+    "vault_project_dir": "Legacy optional argument; coding specifications are frozen from repo docs/specs.",
     "contract_oid": "Frozen contract identifier.", "base_commit": "Base Git commit or resolvable commit reference.",
     "vault_root": "Active Vault root directory.", "leader_session_id": "Leader session exempt from worker hooks.",
     "hook_state_file": "Hook state JSON output path.", "wave_id": "Persistent wave identifier.",
@@ -774,7 +774,7 @@ _FIELDS.update({key: _field("number", description) for key, description in {
 _DESCRIPTIONS = (
     "Measure platform and control-plane health without initialization.",
     "Initialize a private project runtime and resolve its Vault privacy tier.",
-    "Freeze specifications, ownership and public test contracts.",
+    "Freeze repo docs/specs, ownership and public test contracts for coding projects.",
     "Dispatch and materialize a wave under host admission gates.",
     "Read persistent wave and attempt runtime status.",
     "Wait for workers in a wave to finish or the wait timeout to expire.",
@@ -783,8 +783,8 @@ _DESCRIPTIONS = (
     "Verify signed approval bindings and optionally publish the receipt.",
     "Publish an immutable checkpoint, remote lease and read-only context.",
     "Reap orphaned rooms and resume from a hash-verified remote checkpoint.",
-    "Publish a screened knowledge proposal to the configured Vault inbox.",
-    "Index, list or read scoped Vault knowledge without changing any files.",
+    "Publish a screened Vault v2 proposal to project inbox/ or 00 - 📪 Inbox/proposals/ in the active Vault; LOCAL_ONLY uses the symmetric local private Vault only.",
+    "Index, list or read Vault v2 knowledge: 10 - 🧠 Global/README.md and linked global docs, project README.md, pitfalls/<domain>.md, adr/, handoffs/ and inbox/. LOCAL_ONLY uses its own local 10 - 🧠 Global/ and project knowledge. Read-only.",
 )
 TOOL_DEFINITIONS = []
 for _operation, _description in zip(CANONICAL_OPERATIONS, _DESCRIPTIONS):

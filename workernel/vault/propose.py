@@ -40,8 +40,6 @@ def propose_vault_note(*, project_slug, scope, slug, action, suggested_target,
                        vault_root=None, cloud_vault_path=None, local_private_vault_path=None,
                        coco_home=None, privacy_tier="cloud-ok", created=None, tags=None,
                        forbidden_patterns=None):
-    if privacy_tier == "LOCAL_ONLY" and scope == "global":
-        raise WorKernelError("PRIVACY_TIER_CONFLICT", "LOCAL_ONLY projects cannot file global cloud proposals")
     _component(project_slug, "project_slug")
     _component(slug, "slug")
     slug = slug[:-3] if slug.endswith(".md") else slug
@@ -94,9 +92,12 @@ def propose_vault_note(*, project_slug, scope, slug, action, suggested_target,
         raise WorKernelError("INVALID_PAYLOAD", "Proposal frontmatter exceeds 20-line budget")
     content = "\n".join(lines) + "\n\n" + body.rstrip("\n") + "\n"
     if privacy_tier == "LOCAL_ONLY":
+        if (vault_root is not None and local_private_vault_path is not None
+                and Path(vault_root).expanduser().resolve() != Path(local_private_vault_path).expanduser().resolve()):
+            raise WorKernelError("PRIVACY_TIER_CONFLICT", "Requested private Vault roots disagree")
         active = resolve_project_vault_root(
             "LOCAL_ONLY", cloud_vault_path=cloud_vault_path, coco_home=coco_home,
-            local_private_vault_path=local_private_vault_path or vault_root)
+            local_private_vault_path=local_private_vault_path if local_private_vault_path is not None else vault_root)
     else:
         if not (vault_root or cloud_vault_path):
             raise WorKernelError("INVALID_PAYLOAD", "A vault root is required")

@@ -21,15 +21,18 @@ def _digest(value):
 def freeze_contract(project_root, *, specs_authority, target_ac_ids,
                     owned_paths_by_track, public_schema, public_tests_dir=None,
                     vault_project_dir=None, public_symbols=None):
+    if specs_authority != "repo":
+        raise WorKernelError("SPEC_AUTHORITY_INVALID", "Coding projects store authoritative specifications in repo docs/specs")
     root = Path(project_root).resolve()
-    if specs_authority == "repo":
-        specs = root / "docs/specs"
-    elif specs_authority == "vault" and vault_project_dir is not None:
-        specs = Path(vault_project_dir) / "wiki/specs"
-    else:
-        raise WorKernelError("SPEC_AUTHORITY_INVALID", "Expected repo or a configured vault")
-    frozen = {p.relative_to(specs).as_posix(): p.read_text(encoding="utf-8")
-              for p in sorted(specs.rglob("*.md")) if p.is_file()}
+    specs = root / "docs/specs"
+    if specs.resolve() != specs:
+        raise WorKernelError("SPEC_AUTHORITY_INVALID", "Authoritative specifications must stay in repo docs/specs")
+    frozen = {}
+    for path in sorted(specs.rglob("*.md")):
+        if path.is_file():
+            if not path.resolve().is_relative_to(specs):
+                raise WorKernelError("SPEC_AUTHORITY_INVALID", "Authoritative specifications must stay in repo docs/specs")
+            frozen[path.relative_to(specs).as_posix()] = path.read_text(encoding="utf-8")
     targets = sorted(set(target_ac_ids))
     for ac in targets:
         if not ac or not any(re.search(r"(?<![\w-])" + re.escape(ac) + r"(?![\w-])", text)

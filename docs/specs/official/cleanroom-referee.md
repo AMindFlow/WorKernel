@@ -4,9 +4,9 @@
 
 ## WK-CLEAN-001 薄契约冻结与核心 AC → `.oracle.json` 非空门禁
 
-- **要求** `contract.freeze` 确定性校验：① 按 `specs_authority`（`"repo"` 读 `docs/specs/`，`"vault"` 读项目 `wiki/specs/` 并固化正文与 `spec_sha256`）核验目标 `AC-ID` 存在；② 三轨 `owned_paths` 两两不相交；③ 冻结公开输入 Schema 与 `tests/public/**` 基线（轨道 A 编码期新增 `tests/public/**` 绝不在同契约版本反哺轨道 B）；④ 进入 `Box-2A` 前静态校验每个目标 `AC-ID` 至少映射 1 个符合内核有限断言语法（Finite Assertion DSL：非空被测入口、期望状态/退出码及非空不变量算子，拒绝空对象 `{}` 与未在契约 Schema 声明的夹带字段）的 `.oracle.json` 条目，缺失报 `VERIFICATION_MISSING_AC_ORACLE` 或 `ORACLE_SCHEMA_VIOLATION` 阻断。
+- **要求** `contract.freeze` 确定性校验：① 仅接受 `specs_authority = "repo"`，从编码项目仓库 `docs/specs/` 固化正文与 `spec_sha256`（其他值或通过符号链接逸出权威目录报 `SPEC_AUTHORITY_INVALID`），并核验目标 `AC-ID` 存在；② 三轨 `owned_paths` 两两不相交；③ 冻结公开输入 Schema 与 `tests/public/**` 基线（轨道 A 编码期新增 `tests/public/**` 绝不在同契约版本反哺轨道 B）；④ 进入 `Box-2A` 前静态校验每个目标 `AC-ID` 至少映射 1 个符合内核有限断言语法（Finite Assertion DSL：非空被测入口、期望状态/退出码及非空不变量算子，拒绝空对象 `{}` 与未在契约 Schema 声明的夹带字段）的 `.oracle.json` 条目，缺失报 `VERIFICATION_MISSING_AC_ORACLE` 或 `ORACLE_SCHEMA_VIOLATION` 阻断。
 - **来源** [AMindFlow/WorKernel#3](https://github.com/AMindFlow/WorKernel/issues/3) · M2 · [v2.2.1 立项规格](../../requirements/sources/coco_workernel_design_v2.2.1.md) 第 3.4 部分。
-- **验收** 缺失 AC 映射、空断言对象与未声明请求夹带字段三类红队输入均 100% 被静态门禁阻断。
+- **验收** 非 repo 权威、逸出规格目录、缺失 AC 映射、空断言对象与未声明请求夹带字段均被静态门禁阻断。
 
 ## WK-CLEAN-002 三箱离线分离（`Box-1` / `Box-2A` / `Box-2B`）与 SUT 禁读 `oracle-root/`
 

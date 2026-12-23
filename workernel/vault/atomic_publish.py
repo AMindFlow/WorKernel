@@ -54,12 +54,15 @@ def _reject_symlink(fd, name):
         raise WorKernelError("SYMLINK_NOT_ALLOWED", "Vault target must be a regular file")
 
 
-def _read_file(fd, name):
+def _read_file(fd, name, *, single_link=False):
     _reject_symlink(fd, name)
     opened = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
     with os.fdopen(opened, "rb") as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode):
             raise WorKernelError("SYMLINK_NOT_ALLOWED", "Vault target must be a regular file")
+        if single_link and info.st_nlink != 1:
+            raise WorKernelError("SYMLINK_NOT_ALLOWED", "Vault knowledge must not contain hardlinks")
         return stream.read()
 
 

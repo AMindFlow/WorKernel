@@ -15,6 +15,7 @@ from workernel.vault.atomic_publish import (
     atomic_publish_exclusive, check_mount_atomic_support,
 )
 from workernel.vault.jcs import canonicalize_jcs, jcs_sha256
+from workernel.vault.knowledge_paths import denied_knowledge_path
 
 _PROJECTS = "20 - 🚀 Projects"
 _SYNC_NAMES = ("google drive", "googledrive", "cloudstorage", "mobile documents",
@@ -37,7 +38,7 @@ def _private_path(path, cloud):
     from workernel.fence.home_layout import paths_overlap, validate_private_vault_location
 
     raw = validate_private_vault_location(path, error_code="PRIVACY_TIER_CONFLICT")
-    if cloud is not None and paths_overlap(raw, cloud):
+    if cloud is not None and paths_overlap(raw, Path(cloud).expanduser()):
         raise WorKernelError("PRIVACY_TIER_CONFLICT", "Private and cloud Vault paths overlap")
     return raw
 
@@ -45,17 +46,26 @@ def _private_path(path, cloud):
 def resolve_project_vault_root(privacy_tier, *, cloud_vault_path=None, coco_home=None,
                                local_private_vault_path=None, repo_privacy_tier=None,
                                vault_privacy_tier=None, workspace_home=None) -> Path:
-    from workernel.fence.home_layout import paths_overlap, resolve_workspace_paths
+    from workernel.fence.home_layout import (
+        configured_cloud_vault_path, configured_local_private_vault_path, paths_overlap, resolve_workspace_paths,
+    )
 
     _privacy(privacy_tier, repo_privacy_tier, vault_privacy_tier)
-    paths = resolve_workspace_paths(coco_home=coco_home, workspace_home=workspace_home,
-                                    local_private_vault_path=local_private_vault_path)
+    try:
+        paths = resolve_workspace_paths(coco_home=coco_home, workspace_home=workspace_home,
+                                        local_private_vault_path=local_private_vault_path)
+    except WorKernelError as exc:
+        if privacy_tier == "LOCAL_ONLY" and exc.code == "FORBIDDEN_VAULT_PATH":
+            raise WorKernelError("PRIVACY_TIER_CONFLICT", str(exc)) from exc
+        raise
     if privacy_tier == "cloud-ok":
         cloud = Path(cloud_vault_path).expanduser().absolute() if cloud_vault_path is not None else paths["vault_path"]
-        if paths_overlap(cloud, paths["local_private_vault_path"]):
+        if (paths_overlap(cloud, paths["local_private_vault_path"])
+                or paths_overlap(cloud, configured_local_private_vault_path(coco_home))):
             raise WorKernelError("PRIVACY_TIER_CONFLICT", "Private and cloud Vault paths overlap")
         return cloud
     path = _private_path(paths["local_private_vault_path"], paths["vault_path"])
+    path = _private_path(path, configured_cloud_vault_path(coco_home))
     if cloud_vault_path is not None:
         path = _private_path(path, cloud_vault_path)
     fd = _open_directory(path, create=True)
@@ -234,9 +244,11 @@ class VaultLedger:
             os.fchmod(context_fd, 0o700)
             for name in names:
                 os.unlink(name, dir_fd=context_fd)
-            allowed = (self.project_root / "wiki", self.vault_root / "10 - 🧠 Global")
-            seeds = [self.project_root / "AGENTS.md", self.project_root / "wiki" / "README.md",
-                     self.handoffs / "CURRENT.md", self.vault_root / "10 - 🧠 Global" / "00-Index.md"]
+            allowed = (self.project_root / "pitfalls", self.project_root / "adr",
+                       self.vault_root / "10 - 🧠 Global")
+            seeds = [self.vault_root / "AGENTS.md", self.vault_root / "10 - 🧠 Global" / "README.md",
+                     self.project_root / "README.md", self.project_root / "pitfalls" / "README.md",
+                     self.handoffs / "CURRENT.md"]
             queue = [(path, 1) for path in seeds] if max_hops > 1 else []
             seen = set()
             entries = ([f"- pointer: `{path.relative_to(self.vault_root)}`" for path in seeds]
@@ -249,7 +261,7 @@ class VaultLedger:
                 try:
                     fd = _open_directory(source.parent)
                     try:
-                        content = _read_file(fd, source.name).decode("utf-8")
+                        content = _read_file(fd, source.name, single_link=True).decode("utf-8")
                     finally:
                         os.close(fd)
                 except FileNotFoundError:
@@ -269,8 +281,13 @@ class VaultLedger:
                         candidate = Path(os.path.normpath(source.parent / target))
                         if candidate.suffix != ".md":
                             candidate = candidate.with_name(candidate.name + ".md")
-                        if any(_inside(candidate, root) for root in allowed):
-                            queue.append((candidate, depth + 1))
+                        for root in allowed:
+                            if _inside(candidate, root):
+                                parts = candidate.relative_to(root).parts
+                                if (not denied_knowledge_path(parts)
+                                        and not {"inbox", "00 - 📪 inbox"}.intersection(part.casefold() for part in parts)):
+                                    queue.append((candidate, depth + 1))
+                                break
             index = (f"# {self.project_slug} 上下文\n\n最大读取跳数：{max_hops}（包含本索引）。\n\n" + "\n".join(entries) + "\n")
             atomic_publish_exclusive(destination / "INDEX.md", index.encode("utf-8"), is_machine_json=False)
             os.chmod(destination / "INDEX.md", 0o444)

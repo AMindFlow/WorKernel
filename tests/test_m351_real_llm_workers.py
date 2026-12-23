@@ -59,14 +59,10 @@ def _chmod_writable(root: Path) -> None:
 def _seed_vault(vault_root: Path, project_slug: str) -> None:
     files = {
         "AGENTS.md": "# Vault\n",
-        "Dashboard.md": f"# Dashboard\n- [[20 - 🚀 Projects/{project_slug}/wiki/README]]\n",
-        "10 - 🧠 Global/00-Index.md": "---\nsummary: Global index.\n---\n# Index\n",
-        f"20 - 🚀 Projects/{project_slug}/AGENTS.md": (
-            f"---\nsummary: {project_slug} rules.\nread_when:\n  - Opening {project_slug}\n---\n"
-            f"- **隐私等级**：`cloud-ok`\n"
-        ),
-        f"20 - 🚀 Projects/{project_slug}/wiki/README.md": (
-            f"---\nsummary: {project_slug} wiki.\n---\n# {project_slug}\n"
+        "Dashboard.md": f"# Dashboard\n- [[20 - 🚀 Projects/{project_slug}/README]]\n",
+        "10 - 🧠 Global/README.md": "---\nsummary: Global index.\n---\n# Index\n",
+        f"20 - 🚀 Projects/{project_slug}/README.md": (
+            f"---\nsummary: {project_slug} hub.\nprivacy_tier: cloud-ok\ncode_path: ~/Documents/CoCo/Codesktop/sample\nstatus: active\n---\n# {project_slug}\n"
         ),
         f"20 - 🚀 Projects/{project_slug}/handoffs/CURRENT.md": (
             f"---\nproject: {project_slug}\nprivacy_tier: cloud-ok\nlast_device: mac\n"

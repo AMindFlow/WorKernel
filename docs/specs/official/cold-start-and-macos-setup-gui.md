@@ -31,5 +31,6 @@
 - **要求**：
   1. 新增第 13 个规范双接口操作 `vault.read`（CLI 与 `workernel-mcp` 1:1 对等，带完整严格 JSON Schema），使 Codex CLI、Codex Desktop 与 AGY CLI 即使在严格工作区沙箱内也可只读访问活跃项目知识库。
   2. 支持 `repo_root` 自动解析 `<repo_root>/manakit.toml`（无软链）并按 `privacy_tier` 分流：`cloud-ok` 读主云库，`LOCAL_ONLY` 仅读已校验非云同步的本地隐私库且严禁触碰云库；全程严格只读，缺失目录返回 `VAULT_NOT_FOUND` 而绝不创建。
-  3. 支持 `action`：`index`（入口与 `<=20` 行 Frontmatter 摘要列表）、`list`、`read`（单文档有界读取）；硬拒止 `_workernel/`、`00 - 📪 Inbox/quick-captures/`、`99 - 📎 Attachments/`、`90 - 📦 Archive/`、`.git/`、其他项目目录、软链与超限文件（>256 KiB）。
+  3. 支持 `action`：`index`（入口与 `<=20` 行 Frontmatter 摘要列表）、`list`、`read`（单文档有界读取）；硬拒止 `_workernel/`、`00 - 📪 Inbox/quick-captures/`、`99 - 📎 Attachments/`、`90 - 📦 Archive/`、`.git/`、其他项目目录、`handoffs/archive/`、旧版项目 wiki 与规格目录、软链与超限文件（>256 KiB）。
+  4. 双模 Vault v2 的入口均为 `AGENTS.md`、`Dashboard.md`、`10 - 🧠 Global/README.md`、当前项目 `README.md`、`pitfalls/README.md`、`handoffs/CURRENT.md`；允许读取全局 Markdown 与当前项目 `README.md`、`pitfalls/`、`adr/`、`handoffs/`、`inbox/` 下的 Markdown。项目 README 或 CURRENT 的隐私等级声明采用块式 Frontmatter，冲突报 `PRIVACY_TIER_CONFLICT`；索引规格权威为 `repo`；若仓库仍声明其他规格权威，索引返回 `SPEC_AUTHORITY_INVALID`。
 - **验收**：CLI 与 MCP `tools/call("vault.read")` 返回等价结构化 JSON；`LOCAL_ONLY` 与敏感目录逃逸全部返回确定性拒绝码且零磁盘写入。

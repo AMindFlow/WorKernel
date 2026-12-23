@@ -1,9 +1,9 @@
 ---
-summary: 记录 WorKernel M0–M3 全量里程碑结项基线、CLI/MCP 对等接口与端到端实战验证入口。
+summary: 记录 WorKernel M0–M4 与 Vault v2 双模对称架构结项基线、CLI/MCP 对等接口及验证入口。
 read_when:
-  - 了解 WorKernel 已交付的全部内核能力与平台安全边界结论
+  - 了解 WorKernel 已交付的全部内核能力、Vault v2 边界与平台安全结论
   - 查找当前仓库已确认的文档检查、探针、CLI/MCP 与全量测试命令入口
-  - 后续迭代或跨仓联调前核对项目基线
+  - 规划 M5 或跨仓联调前核对项目基线
 ---
 
 # 当前状态
@@ -12,16 +12,15 @@ read_when:
 
 ## 基线状态
 
-- **当前阶段**：`M0`–`M4` 全部完成（含新设备冷启动 `COLD_START.md` + `scripts/bootstrap_macos.sh`、纯 Apple 原生 SwiftUI `CoCo Setup.app` / `workernel-setup` 配置与 Touch ID 授权应用、CLI 专属 `workernel setup` 全局 MCP 注册与体检、第 13 个规范 CLI/MCP 操作 `vault.read` 跨沙箱只读知识库检索，以及全部 M0–M3.5.2 内核与目录治理基线，`docs/specs/spike/` 已清空）。
-- **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经交叉审查后合入）。
+- **当前阶段**：`M0`–`M4` 及 Vault v2 双模对称架构升级全部完成，进入 `M5` 演进规划阶段（`docs/specs/spike/` 已清空）。
+- **默认分支**：`main`（遵循 GitHub Flow；特性开发在独立分支 / `git worktree` 中进行并经跨家交叉审查、CI 与 Merge Queue 合入）。
 - **开源/源码可用协议**：`MIT + NO CLAUDE License (MITNC-1.0)`（`pyproject.toml` 已声明 `license = "LicenseRef-MITNC-1.0"`，零第三方运行期依赖）。
 
-## 阶段焦点
+## 已交付核心基线
 
-- **M4 冷启动、原生 GUI 与默认知识库可读性基线**：新 Mac 可凭 `COLD_START.md` 与 `scripts/bootstrap_macos.sh` 从 0 安装全部 7 个入口及本地编译签名的 `~/.agents/.coco/apps/CoCo Setup.app`（`workspace_home` 仍严格惰性不预建）；`workernel-mcp` 新增第 13 个规范工具 `vault.read`，配合 `workernel setup register-mcp` 与 `ManaKit` 的 `.coco-context/` + AGY `rules/AGENTS.md`，使 Codex CLI、Codex Desktop 与 AGY CLI 默认可读活跃 Cloud / `LOCAL_ONLY` 项目知识库。
-- **M3.5.2 目录治理基线**：内部控制面 `~/.agents/.coco` 仅初始化 `credentials/`、`workernel/` 与 `config.json`（移除 4 个悬空旧子目录预建并安全清理空目录，其余运行子目录按需 `0700` 创建）；用户可见工作区统一由 `workspace_home`（默认 `~/Documents/CoCo`）按需惰性派生 `Cloud`/`Vault`/`Codesktop`/`Cleanroom`；三箱与候选核验目录收敛至 `Cleanroom/` 并经 Darwin Seatbelt 严密隔离同级目录，内部 Git/Enclave 瞬态临时文件收敛至 `<COCO_HOME>/workernel/tmp/`。
-
-- 保持 `WorKernel` 与 `ManaKit` 双仓接口契约、`MITNC-1.0` 零 Claude 红线与 macOS 真机红测回归稳定。
+- **Vault v2 纯编码双模对称基线**：仅约束编码项目，`contract.freeze` 固定 `specs_authority = "repo"`（代码仓 `docs/specs/` 与 `docs/project/roadmap.md` 为唯一真源）；`vault.read`、`vault.propose` 与 `export_coco_context` 全面对齐 Vault v2 单根 `AGENTS.md`、项目 `README.md`、分领域 `pitfalls/<domain>.md`、`adr/` 与双模对称 `10 - 🧠 Global/`（`LOCAL_ONLY` 私有库独立拥有全局记忆与 `00 - 📪 Inbox/proposals/`，严密阻断写入或重叠云库）。
+- **M4 冷启动、原生 GUI 与默认知识库可读基线**：新 Mac 可凭 `COLD_START.md` 与 `scripts/bootstrap_macos.sh` 从 0 安装全部 7 个入口及本地编译签名的 `~/.agents/.coco/apps/CoCo Setup.app`（`workspace_home` 仍严格惰性不预建）；`workernel-mcp` 暴露全部 13 个含完整 JSON Schema 工具（含 `vault.read` 与 `vault.propose`，物理排除 `setup`、`approval.sign`、`cleanroom`）。
+- **M0–M3.5.2 内核与目录治理基线**：隐藏控制面 `~/.agents/.coco`（`0700`）与用户工作区 `workspace_home`（默认 `~/Documents/CoCo`，惰性派生 `Cloud`/`Vault`/`Codesktop`/`Cleanroom`）解耦；三轨受管 Worker 真 CLI 闭环、三箱洁净室裁判（Darwin Seatbelt 同级目录硬隔离）、Touch ID 交互审批与 `_workernel/` `RENAME_EXCL` 不可变账本全量稳定。
 
 ## 未决决策与已知风险
 
@@ -30,13 +29,13 @@ read_when:
 
 ## 验证入口
 
-- 文档防漂移检查：`managit check` 与 `manakit check`
-- 平台探针诊断：`PYTHONPATH=. python3 -m workernel.interfaces.cli doctor --full-probes --json`
-- MCP stdio 服务：`PYTHONPATH=. python3 -m workernel.interfaces.mcp_server`
-- 全量自动化、属性与双宿主端到端测试：`pytest`（`tests/test_m0_probes.py` + `tests/test_m1_*.py` + `tests/test_m2_*.py` + `tests/test_m3_*.py`）
+- 文档防漂移检查：`manakit check`
+- 平台探针诊断：`workernel doctor --full-probes --json`
+- MCP stdio 服务：`workernel-mcp`
+- 全量自动化、属性与双宿主端到端测试：`pytest`（无外层沙箱运行）
 
 ## 下一步建议阅读
 
 - 即时接手与总结：[跨会话交接文档](../.agent/handoff.md)
-- 阶段目标与红测门禁：[项目路线图](roadmap.md)
-- 已生效规格：[platform-admission-matrix.md](../specs/official/platform-admission-matrix.md)、[fence-and-leases.md](../specs/official/fence-and-leases.md)、[cleanroom-referee.md](../specs/official/cleanroom-referee.md)、[vault-ledger-and-approvals.md](../specs/official/vault-ledger-and-approvals.md)、[cli-mcp-and-doctor.md](../specs/official/cli-mcp-and-doctor.md)、[cold-start-and-macos-setup-gui.md](../specs/official/cold-start-and-macos-setup-gui.md)
+- 阶段目标与 `M5` 规划：[项目路线图](roadmap.md)
+- 已生效规格：[platform-admission-matrix.md](../specs/official/platform-admission-matrix.md)、[fence-and-leases.md](../specs/official/fence-and-leases.md)、[cleanroom-referee.md](../specs/official/cleanroom-referee.md)、[vault-ledger-and-approvals.md](../specs/official/vault-ledger-and-approvals.md)、[vault-propose-and-mcp-schemas.md](../specs/official/vault-propose-and-mcp-schemas.md)、[cli-mcp-and-doctor.md](../specs/official/cli-mcp-and-doctor.md)、[cold-start-and-macos-setup-gui.md](../specs/official/cold-start-and-macos-setup-gui.md)

@@ -14,7 +14,7 @@ Covers:
   rejection of cloud-sync and overlapping Vault paths, lazy on-demand creation, 0 bytes
   written to cloud_vault_path; verify_local_integrity CORRUPT_HASH_MISMATCH &
   MISSING_PUBLIC_EVIDENCE & CURRENT.md conflict resilience; render_current_md archiving
-  and strict validation via check_vault.py + manakit vault check --strict &
+  and strict validation via Vault v2 manakit vault check --strict &
   --verify-approvals interoperability; 3-hop .coco-context export isolation.
 - WK-VAULT-003 (RemoteLeaseFencer): Dual-machine lease_epoch race (FENCED_LOST_OWNERSHIP
   with zero auto-refetch/overwrite), UNKNOWN logical_action_key lock blocking retries
@@ -61,7 +61,6 @@ COCO_ROOT = Path(__file__).resolve().parents[2]
 if COCO_ROOT.name == ".worktrees":
     COCO_ROOT = COCO_ROOT.parent
 MANAKIT_RELEASE_BIN = COCO_ROOT / "ManaKit/target/release/manakit"
-CHECK_VAULT_PY = COCO_ROOT / "kickoff/vault-reference/check_vault.py"
 
 
 # ---------------------------------------------------------------------------
@@ -179,105 +178,52 @@ def _seed_minimal_dual_mode_vault(
 ) -> Path:
     """Create a self-contained 00~99 vault layout passing strict checks with 0 errors/0 warnings."""
     files: dict[str, str] = {
-        "AGENTS.md": "# Vault Root Protocol\n\n- [[10 - 🧠 Global/00-Index]]\n",
+        "AGENTS.md": "# Vault Root Protocol\n\n- [[10 - 🧠 Global/README]]\n",
         "Dashboard.md": (
             "# Dashboard\n\n"
-            f"- [[{DIR_GLOBAL}/00-Index]]\n"
-            f"- [[{DIR_PROJECTS}/{project_slug}/wiki/README]]\n"
+            f"- [[{DIR_GLOBAL}/README]]\n"
+            f"- [[{DIR_PROJECTS}/{project_slug}/README]]\n"
         ),
-        f"{DIR_INBOX}/AGENTS.md": (
-            "---\n"
-            "summary: Global inbox routing rules.\n"
-            "read_when:\n"
-            "  - Submitting a cross-project proposal\n"
-            "---\n\n# Inbox\n"
-        ),
-        f"{DIR_INBOX}/proposals/AGENTS.md": (
-            "---\n"
-            "summary: Proposal submission boundary.\n"
-            "read_when:\n"
-            "  - Creating a new proposal file\n"
-            "---\n\n# Proposals\n"
-        ),
-        f"{DIR_GLOBAL}/AGENTS.md": (
-            "---\n"
-            "summary: Read-only global personal memory rules.\n"
-            "read_when:\n"
-            "  - Reading cross-project preferences or standards\n"
-            "---\n\n# Global\n"
-        ),
-        f"{DIR_GLOBAL}/00-Index.md": (
+        f"{DIR_GLOBAL}/README.md": (
             "---\n"
             "summary: Global knowledge map of content.\n"
-            "---\n\n# Global Index\n\n- [[standards/python]]\n"
+            "---\n\n# Global Index\n\n- [[stack/macos]]\n"
         ),
-        f"{DIR_GLOBAL}/standards/python.md": (
+        f"{DIR_GLOBAL}/stack/macos.md": (
             "---\n"
-            "summary: Python engineering standards.\n"
+            "summary: macOS engineering notes.\n"
             "read_when:\n"
-            "  - Writing Python code\n"
-            "---\n\n# Python Standards\n\nPrefer strict typing and small functions.\n"
+            "  - Working on macOS\n"
+            "---\n\n# macOS Stack\n\nGLOBAL_STACK_CANARY.\n"
         ),
-        f"{DIR_PROJECTS}/AGENTS.md": (
-            "---\n"
-            "summary: Project space organization rules.\n"
-            "read_when:\n"
-            "  - Opening any project space\n"
-            "---\n\n# Projects\n"
-        ),
-        f"{DIR_PROJECTS}/{project_slug}/AGENTS.md": (
-            "---\n"
-            f"summary: Project governance rules for {project_slug}.\n"
-            "read_when:\n"
-            f"  - Working inside project {project_slug}\n"
-            "---\n\n"
-            f"# AGENTS.md — {project_slug}\n\n"
-            f"- **隐私等级**：`{privacy_tier}`\n"
-        ),
-        f"{DIR_PROJECTS}/{project_slug}/wiki/README.md": (
+        f"{DIR_PROJECTS}/{project_slug}/README.md": (
             "---\n"
             f"summary: Project hub and knowledge map for {project_slug}.\n"
+            f"privacy_tier: {privacy_tier}\n"
+            "code_path: ~/Documents/CoCo/Codesktop/sample\nstatus: active\n"
             "---\n\n"
             f"# {project_slug}\n\n"
-            "- [[roadmap]]\n"
-            "- [[specs/core]]\n"
-            "- [[../handoffs/CURRENT]]\n"
+            "- [[pitfalls/README]]\n"
+            "- [[adr/ADR-001]]\n"
+            "- [[handoffs/CURRENT]]\n"
         ),
-        f"{DIR_PROJECTS}/{project_slug}/wiki/roadmap.md": (
+        f"{DIR_PROJECTS}/{project_slug}/pitfalls/README.md": (
             "---\n"
-            f"summary: Delivery roadmap for {project_slug}.\n"
+            f"summary: Pitfalls map for {project_slug}.\n"
             "read_when:\n"
-            "  - Checking milestone exit criteria\n"
-            "---\n\n# Roadmap\n\n- M2 cleanroom and vault ledger.\n"
+            "  - Reading project pitfalls\n"
+            "---\n\n# Pitfalls\n\n- [[macos-seatbelt]]\n"
         ),
-        f"{DIR_PROJECTS}/{project_slug}/wiki/specs/core.md": (
+        f"{DIR_PROJECTS}/{project_slug}/pitfalls/macos-seatbelt.md": (
+            "---\nsummary: macOS sandbox pitfalls.\nread_when:\n  - Testing sandbox\n---\nPITFALL_CANARY\n"
+        ),
+        f"{DIR_PROJECTS}/{project_slug}/adr/ADR-001.md": (
             "---\n"
-            f"summary: Core module contract specification for {project_slug}.\n"
+            f"summary: Core module decision for {project_slug}.\n"
             "read_when:\n"
             "  - Implementing or verifying core contracts\n"
-            "status: official\n"
-            "---\n\n# Core Spec\n\n- AC-CORE-001: Deterministic output.\n"
-        ),
-        f"{DIR_PROJECTS}/{project_slug}/inbox/AGENTS.md": (
-            "---\n"
-            f"summary: Project proposal intake for {project_slug}.\n"
-            "read_when:\n"
-            "  - Proposing project knowledge updates\n"
-            "---\n\n# Project Inbox\n"
-        ),
-        f"{DIR_ARCHIVE}/AGENTS.md": (
-            "---\n"
-            "summary: Read-only archive boundary.\n"
-            "read_when:\n"
-            "  - Inspecting superseded historical notes\n"
-            "---\n\n# Archive\n"
-        ),
-        f"{DIR_ATTACHMENTS}/AGENTS.md": (
-            "---\n"
-            "summary: Attachment lookup policy.\n"
-            "read_when:\n"
-            "  - Resolving an explicit attachment link\n"
-            "---\n\n# Attachments\n"
+            "status: accepted\n"
+            "---\n\n# Core Decision\n\n- Deterministic output.\n"
         ),
     }
     for rel, content in files.items():
@@ -286,6 +232,10 @@ def _seed_minimal_dual_mode_vault(
         target.write_text(content, encoding="utf-8")
 
     (vault_root / DIR_INBOX / "quick-captures").mkdir(parents=True, exist_ok=True)
+    for folder in (DIR_INBOX + "/proposals", DIR_ARCHIVE, DIR_ATTACHMENTS,
+                   f"{DIR_PROJECTS}/{project_slug}/inbox", f"{DIR_PROJECTS}/{project_slug}/pitfalls",
+                   f"{DIR_PROJECTS}/{project_slug}/adr"):
+        (vault_root / folder).mkdir(parents=True, exist_ok=True)
     (vault_root / DIR_PROJECTS / project_slug / "handoffs" / "archive").mkdir(
         parents=True, exist_ok=True
     )
@@ -800,16 +750,7 @@ def test_render_current_md_archives_previous_and_passes_strict_vault_check(
     ):
         assert req_key in fm_text, f"Missing required frontmatter key {req_key} in CURRENT.md"
 
-    # Run reference Python strict validator if present on host.
-    if CHECK_VAULT_PY.is_file():
-        proc = subprocess.run(
-            [sys.executable, str(CHECK_VAULT_PY), "--root", str(vault_root), "--strict"],
-            capture_output=True,
-            text=True,
-        )
-        assert proc.returncode == 0, f"check_vault.py --strict failed:\n{proc.stdout}\n{proc.stderr}"
-
-    # Run ManaKit Rust strict validator if vault-capable binary is built.
+    # The current ManaKit validator is the Vault v2 layout authority.
     manakit_bin = _resolve_manakit_vault_bin()
     if manakit_bin is not None:
         proc_mk = subprocess.run(
@@ -932,13 +873,15 @@ def test_manakit_vault_check_strict_and_verify_approvals_interop(
     assert proc_bad_ev.returncode != 0, "manakit MUST fail on tampered EV-pub-*.json"
 
 
+@pytest.mark.parametrize("tier", ["cloud-ok", "LOCAL_ONLY"])
 def test_export_coco_context_projects_readonly_3hop_bundle_without_secrets(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    tier,
 ) -> None:
     _isolate_env(monkeypatch, tmp_path)
 
-    vault_root = _seed_minimal_dual_mode_vault(tmp_path / "vault_ctx", "ctx-proj")
+    vault_root = _seed_minimal_dual_mode_vault(tmp_path / "vault_ctx", "ctx-proj", privacy_tier=tier)
     # Plant forbidden areas that MUST NEVER enter .coco-context/.
     (vault_root / DIR_INBOX / "quick-captures" / "diary.md").write_text(
         "QUICK_CAPTURE_SECRET_CANARY\n", encoding="utf-8"
@@ -946,13 +889,27 @@ def test_export_coco_context_projects_readonly_3hop_bundle_without_secrets(
     obsidian_dir = vault_root / ".obsidian"
     obsidian_dir.mkdir()
     (obsidian_dir / "workspace.json").write_text('{"secret":"OBSIDIAN_PRIVATE_CANARY"}', encoding="utf-8")
-    other_wiki = vault_root / DIR_PROJECTS / "other-proj" / "wiki"
-    other_wiki.mkdir(parents=True)
-    (other_wiki / "README.md").write_text(
-        "---\nsummary: Other project.\n---\nOTHER_PROJECT_SECRET_CANARY\n", encoding="utf-8"
+    project = vault_root / DIR_PROJECTS / "ctx-proj"
+    other_pitfalls = vault_root / DIR_PROJECTS / "other-proj" / "pitfalls"
+    other_pitfalls.mkdir(parents=True)
+    (other_pitfalls / "secret.md").write_text("OTHER_PROJECT_SECRET_CANARY", encoding="utf-8")
+    forbidden_paths = (
+        "../other-proj/pitfalls/secret.md",
+        "handoffs/archive/old.md", "inbox/private.md", "wiki/README.md",
+        "_workernel/private.md", f"../../{DIR_ARCHIVE}/old.md",
+        f"../../{DIR_ATTACHMENTS}/private.md", "pitfalls/handoffs/archive/old.md",
+        "pitfalls/inbox/private.md", "adr/_workernel/private.md",
+        f"pitfalls/{DIR_INBOX}/proposals/private.md",
     )
-
-    ledger = VaultLedger(vault_root, "ctx-proj", privacy_tier="cloud-ok")
+    for index, relative in enumerate(forbidden_paths[1:]):
+        path = project / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"FORBIDDEN_CANARY_{index}", encoding="utf-8")
+    (project / "pitfalls" / "unlinked.md").write_text("UNLINKED_CANARY", encoding="utf-8")
+    with (project / "README.md").open("a", encoding="utf-8") as hub:
+        hub.writelines(f"- [[{relative}]]\n" for relative in forbidden_paths)
+    ledger = VaultLedger(vault_root, "ctx-proj", privacy_tier=tier)
+    ledger.render_current_md(_sample_checkpoint("ctx-proj", "CP-ctx", privacy_tier=tier))
     worktree = tmp_path / "worktree"
     worktree.mkdir()
 
@@ -970,12 +927,46 @@ def test_export_coco_context_projects_readonly_3hop_bundle_without_secrets(
         assert (mode & 0o222) == 0, f"Exported context file must be read-only: {f} ({oct(mode)})"
         combined_text += f.read_text(encoding="utf-8", errors="replace")
 
+    for expected in ("# Vault Root Protocol", "# Global Index", "# ctx-proj",
+                     "# Pitfalls", "PITFALL_CANARY", "GLOBAL_STACK_CANARY", "# Core Decision",
+                     "# 当前交接单"):
+        assert expected in combined_text, f"Missing context seed or linked note: {expected}"
+
     for forbidden in (
+        "FORBIDDEN_CANARY_", "UNLINKED_CANARY",
         "QUICK_CAPTURE_SECRET_CANARY",
         "OBSIDIAN_PRIVATE_CANARY",
         "OTHER_PROJECT_SECRET_CANARY",
     ):
         assert forbidden not in combined_text, f".coco-context leaked forbidden data: {forbidden}"
+
+
+    short_worktree = tmp_path / "short-worktree"
+    short_worktree.mkdir()
+    short_context = ledger.export_coco_context(short_worktree, max_hops=2)
+    short_text = "".join(path.read_text() for path in short_context.glob("*.md"))
+    assert "# Pitfalls" in short_text and "# Global Index" in short_text
+    assert "PITFALL_CANARY" not in short_text and "GLOBAL_STACK_CANARY" not in short_text
+
+
+def test_export_coco_context_rejects_hardlinked_cross_project_content(tmp_path, monkeypatch):
+    _isolate_env(monkeypatch, tmp_path)
+    vault = _seed_minimal_dual_mode_vault(tmp_path / "vault", "ctx-proj")
+    other = vault / DIR_PROJECTS / "other" / "pitfalls" / "secret.md"
+    other.parent.mkdir(parents=True)
+    other.write_text("CROSS_PROJECT_HARDLINK_CANARY", encoding="utf-8")
+    hub = vault / DIR_PROJECTS / "ctx-proj" / "pitfalls" / "README.md"
+    with hub.open("a", encoding="utf-8") as stream:
+        stream.write("[[cross-project]]\n")
+    os.link(other, hub.parent / "cross-project.md")
+    ledger = VaultLedger(vault, "ctx-proj")
+    worktree = tmp_path / "worktree"
+    worktree.mkdir()
+    with pytest.raises(WorKernelError) as exc:
+        ledger.export_coco_context(worktree)
+    assert exc.value.code == "SYMLINK_NOT_ALLOWED"
+    assert all("CROSS_PROJECT_HARDLINK_CANARY" not in path.read_text()
+               for path in (worktree / ".coco-context").glob("*.md"))
 
 
 # ---------------------------------------------------------------------------
