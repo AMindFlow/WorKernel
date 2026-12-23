@@ -157,12 +157,9 @@ def _isolated_env(fake_home: Path, coco_home: Path) -> dict[str, str]:
     }
 
 
-def _assert_no_lazy_or_legacy_private_vault(fake_home: Path) -> None:
+def _assert_no_lazy_private_vault(fake_home: Path) -> None:
     assert not (fake_home / "Documents" / "CoCo" / "Vault").exists(), (
         "Lazy local_private_vault_path must NOT be created for cloud-ok projects"
-    )
-    assert not (fake_home / "Vault-Local-Private").exists(), (
-        "Deprecated ~/Vault-Local-Private must NEVER be created"
     )
 
 
@@ -536,7 +533,7 @@ def _run_phase1_bootstrap_and_attach(
         assert host_entry["native_tamed_admitted"] is False
         assert host_entry.get("track_a_mode", host_entry.get("track_a")) == "workernel_managed"
 
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
     # Seed sample app specs, public tests, src stub, and CI config, then push to bare remote.
     (repo_dir / "docs" / "specs").mkdir(parents=True, exist_ok=True)
@@ -854,7 +851,7 @@ def test_m3_e2e_phase1_and_phase2_bootstrap_and_dual_host_hook_guard_redteam(
     assert exc_hw.value.details.get("interaction_not_allowed") is True
     assert exc_hw.value.details.get("touchIDAuthenticationAllowableReuseDuration") == 0
 
-    _assert_no_lazy_or_legacy_private_vault(ctx["fake_home"])
+    _assert_no_lazy_private_vault(ctx["fake_home"])
 
 
 # ---------------------------------------------------------------------------
@@ -1419,4 +1416,4 @@ print(json.dumps({"sum": int(payload["a"]) + int(payload["b"]), "status": "ok"})
             cp_path.write_bytes(cp_orig)
 
     # Final lazy-private-vault safety check across the entire 5-phase lifecycle.
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)

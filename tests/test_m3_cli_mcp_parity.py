@@ -131,12 +131,9 @@ def _isolated_env(fake_home: Path, coco_home: Path) -> dict[str, str]:
     return env
 
 
-def _assert_no_lazy_or_legacy_private_vault(fake_home: Path) -> None:
+def _assert_no_lazy_private_vault(fake_home: Path) -> None:
     assert not (fake_home / "Documents" / "CoCo" / "Vault").exists(), (
         "Lazy local_private_vault_path must NOT be pre-created"
-    )
-    assert not (fake_home / "Vault-Local-Private").exists(), (
-        "Deprecated ~/Vault-Local-Private must NEVER be created"
     )
 
 
@@ -659,7 +656,7 @@ def test_mcp_tools_list_exact_13_canonical_ops_and_cli_help_parity(tmp_path: Pat
     for op in CANONICAL_OPERATIONS:
         assert op in help_proc.stdout, f"CLI --help missing canonical subcommand {op!r}"
 
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 # ---------------------------------------------------------------------------
@@ -722,7 +719,7 @@ def test_mcp_stdio_ndjson_and_content_length_framing_protocol(
         # Server remains healthy after an error.
         assert client.request("ping", {})["result"] == {}
 
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 # ---------------------------------------------------------------------------
@@ -913,7 +910,7 @@ def test_cli_and_mcp_error_envelope_parity(tmp_path: Path) -> None:
             assert isinstance(mcp_data.get("details"), dict)
             assert cli_data["error_code"] == mcp_data["error_code"]
 
-    _assert_no_lazy_or_legacy_private_vault(sb["fake_home"])
+    _assert_no_lazy_private_vault(sb["fake_home"])
 
 
 # ---------------------------------------------------------------------------
@@ -1256,8 +1253,8 @@ def test_cli_and_mcp_8_ops_non_seatbelt_full_parity(
             finally:
                 cp_path.write_bytes(orig)
 
-    _assert_no_lazy_or_legacy_private_vault(cli_sb["fake_home"])
-    _assert_no_lazy_or_legacy_private_vault(mcp_sb["fake_home"])
+    _assert_no_lazy_private_vault(cli_sb["fake_home"])
+    _assert_no_lazy_private_vault(mcp_sb["fake_home"])
 
 
 # ---------------------------------------------------------------------------
@@ -1571,8 +1568,8 @@ def test_cli_and_mcp_candidate_verify_and_full_9_ops_parity(
         assert pass_results["cli"]["artifact_sha256"] == pass_results["mcp"]["artifact_sha256"]
         assert pass_results["cli"]["verdict"] == pass_results["mcp"]["verdict"] == "PASS"
 
-    _assert_no_lazy_or_legacy_private_vault(cli_sb["fake_home"])
-    _assert_no_lazy_or_legacy_private_vault(mcp_sb["fake_home"])
+    _assert_no_lazy_private_vault(cli_sb["fake_home"])
+    _assert_no_lazy_private_vault(mcp_sb["fake_home"])
 
 
 # ---------------------------------------------------------------------------
@@ -1621,7 +1618,7 @@ def test_mitnc_zero_prohibited_provider_audit_interfaces_and_mcp_schemas(tmp_pat
     for marker in _PROHIBITED_MARKERS:
         assert marker not in dumped, "MITNC-1.0 violation in MCP initialize or tools/list schemas"
 
-    _assert_no_lazy_or_legacy_private_vault(fake_home)
+    _assert_no_lazy_private_vault(fake_home)
 
 
 @pytest.mark.parametrize("framed", [False, True])

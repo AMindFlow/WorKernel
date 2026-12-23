@@ -182,7 +182,7 @@ def _active_root(tier, config, paths, vault_root, cloud_vault_path, local_privat
     root = _absolute(next(path for path in (
         vault_root, cloud_vault_path, config.get("vault_path"), paths["vault_path"]) if path is not None))
     _validate_root_not_rebased(root, (*cloud_paths, *private_paths))
-    if any(paths_overlap(root, private) for private in (*private_paths, Path.home() / "Vault-Local-Private")):
+    if any(paths_overlap(root, private) for private in private_paths):
         raise WorKernelError("PRIVACY_TIER_CONFLICT", "Cloud Vault overlaps a private Vault path")
     return root
 

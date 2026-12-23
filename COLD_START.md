@@ -98,7 +98,7 @@ workernel-setup
 Guide the human through the three tabs in **CoCo Setup.app**:
 
 1. **Tab 1 — 工作空间与配置 (`Workspace & Config`)**:
-   - Confirm `workspace_home` (default `~/Documents/CoCo`) or pick a custom Cloud Vault (e.g., Google Drive / iCloud sync folder) while keeping `local_private_vault_path` strictly on a local non-synced directory (default `<workspace_home>/Vault`; never `~/Vault-Local-Private`).
+   - Confirm `workspace_home` (default `~/Documents/CoCo`) or pick a custom Cloud Vault (e.g., Google Drive / iCloud sync folder) while keeping `local_private_vault_path` strictly on a local non-synced directory (default `<workspace_home>/Vault`) that does not overlap the Cloud Vault.
    - Review MITNC-1.0 cross-family reviewer routing (`gpt -> gemini-4-neon-high`, `gemini -> gpt-6-astra`).
    - Click **保存配置（不预建目录）** (`workernel setup apply`).
 2. **Tab 2 — 权限、接入与体检 (`Permissions, MCP & Diagnostics`)**:

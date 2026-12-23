@@ -293,7 +293,6 @@ def test_init_coco_home_enforces_0700_layout_and_lazy_private_vault(
             assert vault_path_str.endswith("Documents/CoCo/Vault"), (
                 f"Expected Documents/CoCo/Vault default, got {vault_path_str}"
             )
-            assert "Vault-Local-Private" not in vault_path_str
             assert obj["reviewer_routing"] == {
                 "gpt": "gemini-4-neon-high",
                 "gemini": "gpt-6-astra",
@@ -301,7 +300,6 @@ def test_init_coco_home_enforces_0700_layout_and_lazy_private_vault(
 
         # Lazy private vault invariant: MUST NOT pre-create on disk.
         assert not (fake_home / "Documents" / "CoCo" / "Vault").exists()
-        assert not (fake_home / "Vault-Local-Private").exists()
         assert not Path(disk_cfg["local_private_vault_path"]).expanduser().exists()
         empty = coco_home / "workernel/holdout-store"
         occupied = coco_home / "workernel/restricted-evidence"
